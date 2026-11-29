@@ -478,25 +478,27 @@
     }
 
     function syncSoundIcon() {
-      const enabled = isSoundEnabled();
+      const enabled = typeof isSoundEnabled === "function" ? isSoundEnabled() : true;
       const btn = document.getElementById("soundToggleBtn");
       const icon = document.getElementById("soundIcon");
       if (!btn || !icon) return;
       btn.classList.toggle("sound-on", enabled);
       icon.setAttribute("data-lucide", enabled ? "volume-2" : "volume-x");
-      refreshLucideIcons();
+      if (typeof refreshLucideIcons === "function") refreshLucideIcons();
     }
 
     document.getElementById("soundToggleBtn").addEventListener("click", () => {
-      setSoundEnabled(!isSoundEnabled());
+      if (typeof isSoundEnabled === "function" && typeof setSoundEnabled === "function") {
+        setSoundEnabled(!isSoundEnabled());
+      }
       syncSoundIcon();
-      playKwizSound("tap");
+      if (typeof playKwizSound === "function") playKwizSound("tap");
     });
 
     function initCategoryDropdown() {
       const select = document.getElementById("ktQuizCategory");
       const descEl = document.getElementById("ktCategoryDesc");
-      if (!select) return;
+      if (!select || !Array.isArray(KWIZ_CATEGORIES)) return;
       select.innerHTML = KWIZ_CATEGORIES.map(
         (c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
       ).join("");
@@ -506,18 +508,19 @@
         if (descEl) descEl.textContent = found ? found.desc : "";
       }
 
-      select.addEventListener("change", updateDesc);
+      select.onchange = updateDesc;
       updateDesc();
     }
 
     function showToast(msg, type = "success") {
       const el = document.getElementById("adminToast");
+      if (!el) return;
       el.textContent = msg;
       el.className = `status-banner show ${type}`;
       window.scrollTo({ top: 0, behavior: "smooth" });
       setTimeout(() => {
         el.className = "status-banner";
-      }, 4000);
+      }, 4500);
     }
 
     // ==================== SECURITY GATE ====================
@@ -530,16 +533,26 @@
       const show = gatePassInput.type === "password";
       gatePassInput.type = show ? "text" : "password";
       this.innerHTML = `<i data-lucide="${show ? "eye-off" : "eye"}"></i>`;
-      refreshLucideIcons();
+      if (typeof refreshLucideIcons === "function") refreshLucideIcons();
     });
+
+    function showWorkspaceImmediate() {
+      lockScreen.style.display = "none";
+      workspace.style.display = "block";
+      const sessionUser = (typeof getSessionUser === "function" && getSessionUser()) || {
+        role: "admin",
+        username: "admin"
+      };
+      if (typeof renderBottomNav === "function") {
+        renderBottomNav("admin", { ...sessionUser, role: "admin" });
+      }
+      syncSoundIcon();
+      if (typeof refreshLucideIcons === "function") refreshLucideIcons();
+    }
 
     function unlockDashboard() {
       setAdminUnlocked(true);
-      lockScreen.style.display = "none";
-      workspace.style.display = "block";
-      const sessionUser = getSessionUser() || { role: "admin", username: "admin" };
-      renderBottomNav("admin", { ...sessionUser, role: "admin" });
-      syncSoundIcon();
+      showWorkspaceImmediate();
       loadAdminData();
     }
 
@@ -547,22 +560,31 @@
       setAdminUnlocked(false);
       gatePassInput.value = "";
       workspace.style.display = "none";
-      document.getElementById("bottomNav").style.display = "none";
+      const nav = document.getElementById("bottomNav");
+      if (nav) nav.style.display = "none";
       lockScreen.style.display = "flex";
+    }
+
+    function attemptAdminUnlock() {
+      const entered = String(gatePassInput.value || "").trim();
+      if (entered.toLowerCase() === ADMIN_SECRET) {
+        gateAlert.className = "status-banner";
+        if (typeof playKwizSound === "function") playKwizSound("correct");
+        unlockDashboard();
+      } else {
+        if (typeof playKwizSound === "function") playKwizSound("wrong");
+        gateAlert.textContent = "Access denied. Check your admin password and try again.";
+        gateAlert.className = "status-banner show error";
+      }
     }
 
     document.getElementById("adminUnlockForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const entered = gatePassInput.value.trim();
-      if (entered === ADMIN_SECRET) {
-        gateAlert.className = "status-banner";
-        playKwizSound("correct");
-        unlockDashboard();
-      } else {
-        playKwizSound("wrong");
-        gateAlert.textContent = "Access denied. Invalid admin password.";
-        gateAlert.className = "status-banner show error";
-      }
+      attemptAdminUnlock();
+    });
+
+    document.getElementById("unlockSubmitBtn").addEventListener("click", () => {
+      attemptAdminUnlock();
     });
 
     document.getElementById("lockAdminBtn").addEventListener("click", lockDashboard);
@@ -759,10 +781,10 @@
 
         populateEventQuizSelector();
         renderQuizzesDashboard();
-        playKwizSound("correct");
+        if (typeof playKwizSound === "function") playKwizSound("correct");
         showToast(`Published "${title}" under Kwiz Team!`);
       } catch (err) {
-        playKwizSound("wrong");
+        if (typeof playKwizSound === "function") playKwizSound("wrong");
         showToast("Failed to publish quiz: " + err.message, "error");
       } finally {
         btn.disabled = false;
@@ -908,10 +930,10 @@
         await applyEventBranding(document.getElementById("adminBrandLogo"), freshBin);
         const sessionUser = getSessionUser() || { role: "admin", username: "admin" };
         renderBottomNav("admin", { ...sessionUser, role: "admin" }, iconUrl);
-        playKwizSound("correct");
+        if (typeof playKwizSound === "function") playKwizSound("correct");
         showToast(`Event Series "${title}" is now live!`);
       } catch (err) {
-        playKwizSound("wrong");
+        if (typeof playKwizSound === "function") playKwizSound("wrong");
         showToast("Error saving event: " + err.message, "error");
       } finally {
         btn.disabled = false;
@@ -1030,7 +1052,7 @@
       `;
 
       document.getElementById("adminEditModal").classList.add("open");
-      refreshLucideIcons();
+      if (typeof refreshLucideIcons === "function") refreshLucideIcons();
 
       document.getElementById("editUserForm").onsubmit = async (e) => {
         e.preventDefault();
@@ -1169,7 +1191,7 @@
       `;
 
       document.getElementById("adminEditModal").classList.add("open");
-      refreshLucideIcons();
+      if (typeof refreshLucideIcons === "function") refreshLucideIcons();
 
       document.getElementById("editQuizForm").onsubmit = async (e) => {
         e.preventDefault();
@@ -1233,27 +1255,39 @@
           readBin(KWIZ_CONFIG.quizzesBinId),
           readBin(KWIZ_CONFIG.usersBinId)
         ]);
-        quizzesBinData = qData;
-        usersBinData = uData;
+        quizzesBinData = qData || { categories: [], activeEvent: {}, quizzes: [] };
+        usersBinData = uData || { users: [] };
 
-        const ev = await applyEventBranding(document.getElementById("adminBrandLogo"), qData);
-        const sessionUser = getSessionUser() || { role: "admin", username: "admin" };
-        renderBottomNav("admin", { ...sessionUser, role: "admin" }, ev?.iconUrl || "");
+        if (typeof applyEventBranding === "function") {
+          const ev = await applyEventBranding(
+            document.getElementById("adminBrandLogo"),
+            quizzesBinData
+          );
+          const sessionUser = (typeof getSessionUser === "function" && getSessionUser()) || {
+            role: "admin",
+            username: "admin"
+          };
+          if (typeof renderBottomNav === "function") {
+            renderBottomNav("admin", { ...sessionUser, role: "admin" }, ev?.iconUrl || "");
+          }
+        }
 
         fillEventFormFromBin();
         renderUsersDashboard();
         renderQuizzesDashboard();
-        refreshLucideIcons();
+        if (typeof refreshLucideIcons === "function") refreshLucideIcons();
       } catch (err) {
-        showToast("Sync error: " + err.message, "error");
+        showToast("Dashboard unlocked, but cloud sync had an issue: " + err.message, "error");
       }
     }
 
     initCategoryDropdown();
-    applyEventBranding(document.getElementById("gateLogo"));
+    if (typeof applyEventBranding === "function") {
+      applyEventBranding(document.getElementById("gateLogo")).catch(() => {});
+    }
     if (isAdminUnlocked()) {
       unlockDashboard();
-    } else {
+    } else if (typeof refreshLucideIcons === "function") {
       refreshLucideIcons();
     }
   </script>
