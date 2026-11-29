@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kwiz — Profile &amp; Achievements</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="shared.js"></script>
+  <script>
+    const CURRENT_USER = requireAuth();
+  </script>
+  <style>
+    .profile-hero {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-card);
+      text-align: center;
+    }
+
+    .profile-emoji-ring {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.25), rgba(245, 158, 11, 0.22));
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      display: grid;
+      place-items: center;
+      font-size: 2.3rem;
+      margin: 0 auto 12px;
+    }
+
+    .profile-name {
+      font-size: 1.3rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .profile-handle {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .profile-bio {
+      font-size: 0.88rem;
+      color: var(--text-primary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      margin: 10px auto 14px;
+      max-width: 480px;
+      word-break: break-word;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .stat-tile {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 10px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--accent-warm);
+    }
+
+    .stat-lbl {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .achievement-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .rank-showcase {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+
+    .rank-badge-lg {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .rank-badge-lg img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .points-bar-track {
+      height: 10px;
+      background: var(--bg-input);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 6px;
+    }
+
+    .points-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-warm));
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .share-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    @media (min-width: 480px) {
+      .share-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .share-btn {
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      padding: 10px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    .share-btn.primary {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+      border-color: transparent;
+      color: #ffffff;
+    }
+
+    .emoji-picker-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .emoji-chip {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      font-size: 1.15rem;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .emoji-chip.selected {
+      border-color: var(--accent-warm);
+      background: var(--bg-elevated);
+    }
+
+    textarea.input-control {
+      min-height: 76px;
+      resize: vertical;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="top-bar">
+      <a href="index.html" class="top-brand">
+        <img id="topBrandLogo" src="logo.png" alt="Kwiz" />
+        <div class="top-brand-text">K<span>wiz</span></div>
+      </a>
+      <div class="top-right-actions">
+        <button type="button" id="soundToggleBtn" class="icon-pill-btn" aria-label="Toggle sound effects" title="Sound effects">
+          <i id="soundIcon" data-lucide="volume-2" style="width:17px; height:17px;"></i>
+        </button>
+        <button type="button" id="logoutBtn" class="btn-ghost" style="display:inline-flex; align-items:center; gap:5px; color:#fda4af; border-color:rgba(244,63,94,0.35);">
+          <i data-lucide="log-out" style="width:14px; height:14px;"></i> Sign Out
+        </button>
+      </div>
+    </header>
+
+    <div id="profileAlert" class="status-banner"></div>
+
+    <!-- PROFILE HERO -->
+    <section class="profile-hero" aria-label="User Profile">
+      <div id="profileEmojiAvatar" class="profile-emoji-ring">🧠</div>
+      <h1 id="profileFullName" class="profile-name">Loading...</h1>
+      <div id="profileHandle" class="profile-handle">@player</div>
+      <p id="profileBio" class="profile-bio">No bio added yet.</p>
+
+      <div id="ownerActions" style="display:none; justify-content:center; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="toggleEditProfileBtn" class="btn-play" style="display:inline-flex; align-items:center; gap:6px;">
+          <i data-lucide="edit-3" style="width:14px; height:14px;"></i> Edit Profile
+        </button>
+      </div>
+      <div id="viewingOtherBanner" style="display:none; margin-top:8px;">
+        <a href="profile.html" class="btn-ghost" style="text-decoration:none; display:inline-block;">
+          ← Back to My Profile
+        </a>
+      </div>
+    </section>
+
+    <!-- EDIT PROFILE FORM (OWN PROFILE ONLY) -->
+    <section id="editProfileSection" class="achievement-card" style="display:none;" aria-label="Edit Profile">
+      <h2 class="section-title" style="margin-bottom:12px;">
+        <i data-lucide="user-cog" style="width:18px; height:18px; color:var(--accent-cyan);"></i>
+        Edit Profile Info
+      </h2>
+
+      <form id="editProfileForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field-group">
+          <label class="field-label" for="epFullName">Display Name</label>
+          <input type="text" id="epFullName" class="input-control" maxlength="60" required />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="epEmojiInput">Emoji Profile Avatar</label>
+          <input
+            type="text"
+            id="epEmojiInput"
+            class="input-control"
+            maxlength="8"
+            placeholder="Pick an emoji below or type one"
+            required
+          />
+          <div id="emojiQuickGrid" class="emoji-picker-row"></div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="epBio">Bio</label>
+          <textarea
+            id="epBio"
+            class="input-control"
+            maxlength="180"
+            placeholder="Tell other players about your favorite quiz categories..."
+          ></textarea>
+        </div>
+
+        <div style="display:flex; gap:8px;">
+          <button type="submit" id="saveProfileBtn" class="submit-btn" style="margin-top:0;">
+            Save Changes
+          </button>
+          <button type="button" id="cancelEditProfileBtn" class="btn-ghost">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- QUICK STATS -->
+    <section class="stats-grid" aria-label="Player Stats">
+      <div class="stat-tile">
+        <div id="statTotalPoints" class="stat-val">0</div>
+        <div class="stat-lbl">Total Points</div>
+      </div>
+      <div class="stat-tile">
+        <div id="statQuizzesPlayed" class="stat-val" style="color:var(--accent-cyan);">0</div>
+        <div class="stat-lbl">Quizzes Played</div>
+      </div>
+      <div class="stat-tile">
+        <div id="statReplayKeys" class="stat-val" style="color:var(--success);">0</div>
+        <div class="stat-lbl">Replay Keys</div>
+      </div>
+    </section>
+
+    <!-- ACHIEVEMENTS, RANK & POINTS BREAKDOWN + SHARE -->
+    <section class="achievement-card" aria-label="Achievements and Rank">
+      <div class="section-head" style="margin-bottom:8px;">
+        <h2 class="section-title">
+          <i data-lucide="award" style="width:18px; height:18px; color:var(--accent-warm);"></i>
+          Achievements &amp; Rank
+        </h2>
+        <span id="achievementBadgeCount" class="section-meta">Rank Tier</span>
+      </div>
+
+      <div class="rank-showcase">
+        <div class="rank-badge-lg">
+          <img id="profileRankImg" src="Rookie.png" alt="Rank Badge" onerror="this.style.display='none'" />
+        </div>
+        <div style="flex:1; min-width:0;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <strong id="profileRankName" style="font-size:1.08rem; font-weight:800;">Rookie</strong>
+            <span id="profileRankStars" style="font-size:0.95rem; color:var(--accent-warm); letter-spacing:1px;">★☆☆☆☆</span>
+          </div>
+          <div id="profilePointsSummary" style="font-size:0.84rem; color:var(--text-secondary); margin-top:2px;">
+            0 / 100,000 pts
+          </div>
+          <div id="profileNextTierHint" style="font-size:0.76rem; color:var(--accent-cyan); margin-top:2px;"></div>
+        </div>
+      </div>
+
+      <div class="points-bar-track">
+        <div id="profilePointsBar" class="points-bar-fill" style="width:0%;"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.73rem; color:var(--text-muted);">
+        <span>0 pts</span>
+        <span id="profilePercentLabel">0% to Legend (100,000 pts)</span>
+      </div>
+
+      <div style="margin-top:14px;">
+        <div style="font-size:0.8rem; font-weight:700; color:var(--text-secondary);">
+          Share Achievements
+        </div>
+        <div class="share-grid">
+          <button type="button" id="nativeShareBtn" class="share-btn primary">
+            <i data-lucide="share-2" style="width:14px; height:14px;"></i> Share
+          </button>
+          <a id="fbShareLink" href="#" target="_blank" rel="noopener noreferrer" class="share-btn">
+            <i data-lucide="globe" style="width:14px; height:14px; color:#60a5fa;"></i> Facebook
+          </a>
+          <a id="messengerShareLink" href="#" target="_blank" rel="noopener noreferrer" class="share-btn">
+            <i data-lucide="message-circle" style="width:14px; height:14px; color:#38bdf8;"></i> Messenger
+          </a>
+          <a id="xShareLink" href="#" target="_blank" rel="noopener noreferrer" class="share-btn">
+            <i data-lucide="send" style="width:14px; height:14px; color:var(--accent-warm);"></i> X / Post
+          </a>
+          <a id="waShareLink" href="#" target="_blank" rel="noopener noreferrer" class="share-btn">
+            <i data-lucide="phone-call" style="width:14px; height:14px; color:var(--success);"></i> WhatsApp
+          </a>
+          <button type="button" id="copyShareBtn" class="share-btn">
+            <i data-lucide="copy" style="width:14px; height:14px;"></i> Copy Text
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECENT COMPLETED QUIZZES -->
+    <section class="section-block" aria-label="Completed Quizzes">
+      <div class="section-head">
+        <h2 class="section-title">
+          <i data-lucide="check-circle-2" style="width:18px; height:18px; color:var(--success);"></i>
+          Completed Quizzes
+        </h2>
+        <span id="profileHistoryCount" class="section-meta">0 runs</span>
+      </div>
+      <div id="profileHistoryList" class="quiz-list">
+        <div class="empty-box">Loading history...</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <nav id="bottomNav" class="bottom-nav" aria-label="Primary Navigation"></nav>
+
+  <script>
+    const QUICK_EMOJIS = ["🧠", "⚡", "🏆", "🎯", "🔥", "🌟", "🦊", "🐼", "🚀", "📚", "🎮", "👑"];
+
+    let allUsers = [];
+    let viewedUser = CURRENT_USER;
+    let isViewingSelf = true;
+
+    function syncSoundIcon() {
+      const enabled = isSoundEnabled();
+      const btn = document.getElementById("soundToggleBtn");
+      const icon = document.getElementById("soundIcon");
+      if (!btn || !icon) return;
+      btn.classList.toggle("sound-on", enabled);
+      icon.setAttribute("data-lucide", enabled ? "volume-2" : "volume-x");
+      refreshLucideIcons();
+    }
+
+    document.getElementById("soundToggleBtn").addEventListener("click", () => {
+      setSoundEnabled(!isSoundEnabled());
+      syncSoundIcon();
+      playKwizSound("tap");
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      clearSessionUser();
+      window.location.replace("auth.html");
+    });
+
+    function showProfileAlert(msg, type = "success") {
+      const el = document.getElementById("profileAlert");
+      el.textContent = msg;
+      el.className = `status-banner show ${type}`;
+      setTimeout(() => {
+        el.className = "status-banner";
+      }, 3600);
+    }
+
+    function buildAchievementShareText(userObj) {
+      const pts = Number(userObj?.stats?.totalScore) || 0;
+      const rank = getRankInfo(pts);
+      const stars = renderStarsText(rank.stars);
+      const handle = userObj?.username ? `@${userObj.username}` : "a Kwiz player";
+      return `I'm ${handle} on Kwiz! Rank: ${rank.name} (${stars}) with ${pts.toLocaleString()} / ${KWIZ_CONFIG.maxPoints.toLocaleString()} pts.`;
+    }
+
+    function updateShareLinks(userObj) {
+      const shareText = buildAchievementShareText(userObj);
+      const encodedText = encodeURIComponent(shareText);
+      const pageUrl = encodeURIComponent(window.location.href);
+
+      document.getElementById("fbShareLink").href =
+        `https://www.facebook.com/sharer/sharer.php?u=${pageUrl}&quote=${encodedText}`;
+
+      document.getElementById("messengerShareLink").href =
+        `https://www.facebook.com/dialog/send?link=${pageUrl}&redirect_uri=${pageUrl}&quote=${encodedText}`;
+
+      document.getElementById("xShareLink").href =
+        `https://twitter.com/intent/tweet?text=${encodedText}`;
+
+      document.getElementById("waShareLink").href =
+        `https://wa.me/?text=${encodedText}`;
+
+      document.getElementById("nativeShareBtn").onclick = async () => {
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: "Kwiz Achievement",
+              text: shareText,
+              url: window.location.href
+            });
+            playKwizSound("correct");
+            return;
+          } catch {
+            // User cancelled share sheet
+          }
+        }
+        copyAchievementText(shareText);
+      };
+
+      document.getElementById("copyShareBtn").onclick = () => copyAchievementText(shareText);
+    }
+
+    async function copyAchievementText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        playKwizSound("correct");
+        showProfileAlert("Achievement text copied to clipboard!");
+      } catch {
+        const temp = document.createElement("textarea");
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand("copy");
+        document.body.removeChild(temp);
+        playKwizSound("correct");
+        showProfileAlert("Achievement text copied!");
+      }
+    }
+
+    function renderProfileView(userObj, selfMode) {
+      const pts = Math.max(0, Math.min(KWIZ_CONFIG.maxPoints, Number(userObj?.stats?.totalScore) || 0));
+      const played = Number(userObj?.stats?.quizzesPlayed) || 0;
+      const keysLeft = getAvailableReplayKeys(userObj);
+      const rank = getRankInfo(pts);
+      const nextRank = KWIZ_RANKS[rank.tierIndex + 1] || null;
+      const pct = Math.min(100, (pts / KWIZ_CONFIG.maxPoints) * 100);
+
+      document.getElementById("profileEmojiAvatar").textContent = normalizeEmojiAvatar(userObj.avatar);
+      document.getElementById("profileFullName").textContent = userObj.fullName || userObj.username;
+      document.getElementById("profileHandle").textContent = `@${userObj.username || "player"}`;
+
+      const bioText = String(userObj.bio || "").trim();
+      document.getElementById("profileBio").textContent =
+        bioText || (selfMode ? "Tap Edit Profile to add your bio and pick an emoji avatar." : "No bio yet.");
+
+      document.getElementById("ownerActions").style.display = selfMode ? "flex" : "none";
+      document.getElementById("viewingOtherBanner").style.display = selfMode ? "none" : "block";
+      if (!selfMode) {
+        document.getElementById("editProfileSection").style.display = "none";
+      }
+
+      document.getElementById("statTotalPoints").textContent = pts.toLocaleString();
+      document.getElementById("statQuizzesPlayed").textContent = played.toLocaleString();
+      document.getElementById("statReplayKeys").textContent = String(keysLeft);
+
+      const rankImg = document.getElementById("profileRankImg");
+      rankImg.style.display = "";
+      rankImg.src = rank.image;
+      rankImg.onerror = () => {
+        rankImg.style.display = "none";
+      };
+
+      document.getElementById("achievementBadgeCount").textContent =
+        `Tier ${rank.tierIndex + 1} of ${KWIZ_RANKS.length}`;
+      document.getElementById("profileRankName").textContent = rank.name;
+      document.getElementById("profileRankStars").textContent = renderStarsText(rank.stars);
+      document.getElementById("profilePointsSummary").textContent =
+        `${pts.toLocaleString()} / ${KWIZ_CONFIG.maxPoints.toLocaleString()} pts`;
+
+      document.getElementById("profileNextTierHint").textContent = nextRank
+        ? `${Math.max(0, nextRank.min - pts).toLocaleString()} pts until ${nextRank.name}`
+        : "Max Rank Achieved (Legend)";
+
+      document.getElementById("profilePointsBar").style.width = `${pct.toFixed(2)}%`;
+      document.getElementById("profilePercentLabel").textContent =
+        `${pct.toFixed(1)}% to Legend (100,000 pts)`;
+
+      updateShareLinks(userObj);
+
+      const histList = document.getElementById("profileHistoryList");
+      const history = Array.isArray(userObj.history) ? [...userObj.history].reverse() : [];
+      document.getElementById("profileHistoryCount").textContent = `${history.length} runs`;
+
+      if (history.length === 0) {
+        histList.innerHTML = `<div class="empty-box">No completed quizzes recorded yet.</div>`;
+      } else {
+        histList.innerHTML = history
+          .slice(0, 15)
+          .map(
+            (h) => `
+            <article class="quiz-card">
+              <div class="quiz-thumb" style="font-size:1.25rem;">
+                ${escapeHtml(normalizeEmojiAvatar(userObj.avatar))}
+              </div>
+              <div class="quiz-info">
+                <div class="quiz-cat">${escapeHtml(h.category || "Quiz")}</div>
+                <h3 class="quiz-title">${escapeHtml(h.quizTitle || "Untitled Quiz")}</h3>
+                <div class="quiz-meta">
+                  <span style="color:var(--success); font-weight:700;">${escapeHtml(h.scoreLabel || `${h.score || 0} pts`)}</span>
+                  ${h.usedReplayKey ? `<span>• Used Replay Key</span>` : ""}
+                </div>
+              </div>
+            </article>
+          `
+          )
+          .join("");
+      }
+
+      refreshLucideIcons();
+    }
+
+    function setupEditForm(userObj) {
+      const editSection = document.getElementById("editProfileSection");
+      const toggleBtn = document.getElementById("toggleEditProfileBtn");
+      const cancelBtn = document.getElementById("cancelEditProfileBtn");
+      const emojiInput = document.getElementById("epEmojiInput");
+      const quickGrid = document.getElementById("emojiQuickGrid");
+
+      function populateInputs() {
+        document.getElementById("epFullName").value = userObj.fullName || userObj.username || "";
+        emojiInput.value = normalizeEmojiAvatar(userObj.avatar);
+        document.getElementById("epBio").value = userObj.bio || "";
+        highlightSelectedEmoji();
+      }
+
+      function highlightSelectedEmoji() {
+        const cur = emojiInput.value.trim();
+        quickGrid.querySelectorAll(".emoji-chip").forEach((chip) => {
+          chip.classList.toggle("selected", chip.dataset.emoji === cur);
+        });
+      }
+
+      quickGrid.innerHTML = QUICK_EMOJIS.map(
+        (em) => `<button type="button" class="emoji-chip" data-emoji="${em}">${em}</button>`
+      ).join("");
+
+      quickGrid.querySelectorAll(".emoji-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          emojiInput.value = chip.dataset.emoji;
+          highlightSelectedEmoji();
+        });
+      });
+
+      emojiInput.addEventListener("input", highlightSelectedEmoji);
+
+      toggleBtn.onclick = () => {
+        const opening = editSection.style.display === "none";
+        if (opening) populateInputs();
+        editSection.style.display = opening ? "block" : "none";
+      };
+
+      cancelBtn.onclick = () => {
+        editSection.style.display = "none";
+      };
+
+      document.getElementById("editProfileForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const nextName = document.getElementById("epFullName").value.trim();
+        const nextAvatar = normalizeEmojiAvatar(emojiInput.value);
+        const nextBio = document.getElementById("epBio").value.trim();
+
+        if (!nextName) {
+          showProfileAlert("Please enter a display name.", "error");
+          return;
+        }
+
+        const saveBtn = document.getElementById("saveProfileBtn");
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+
+        try {
+          const freshBin = await readBin(KWIZ_CONFIG.usersBinId);
+          const list = Array.isArray(freshBin.users) ? freshBin.users : [];
+          const me = list.find((u) => u.id === CURRENT_USER.id);
+          if (!me) throw new Error("Account not found in cloud.");
+
+          me.fullName = nextName;
+          me.avatar = nextAvatar;
+          me.bio = nextBio;
+
+          freshBin.users = list;
+          await writeBin(KWIZ_CONFIG.usersBinId, freshBin);
+
+          allUsers = list;
+          viewedUser = me;
+          setSessionUser(me);
+          editSection.style.display = "none";
+          renderProfileView(me, true);
+          playKwizSound("correct");
+          showProfileAlert("Profile updated!");
+        } catch (err) {
+          playKwizSound("wrong");
+          showProfileAlert("Could not save profile: " + err.message, "error");
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save Changes";
+        }
+      };
+    }
+
+    async function bootProfile() {
+      if (!CURRENT_USER) return;
+      syncSoundIcon();
+
+      const params = new URLSearchParams(window.location.search);
+      const requestedUserId = params.get("user");
+      isViewingSelf = !requestedUserId || requestedUserId === CURRENT_USER.id;
+
+      renderBottomNav(isViewingSelf ? "profile" : "home", CURRENT_USER);
+      renderProfileView(CURRENT_USER, isViewingSelf);
+      if (isViewingSelf) setupEditForm(CURRENT_USER);
+
+      try {
+        const [usersData, quizzesData] = await Promise.all([
+          readBin(KWIZ_CONFIG.usersBinId),
+          readBin(KWIZ_CONFIG.quizzesBinId)
+        ]);
+
+        const ev = await applyEventBranding(
+          document.getElementById("topBrandLogo"),
+          quizzesData
+        );
+        renderBottomNav(isViewingSelf ? "profile" : "home", CURRENT_USER, ev?.iconUrl || "");
+
+        allUsers = Array.isArray(usersData.users) ? usersData.users : [];
+        const freshSelf = allUsers.find((u) => u.id === CURRENT_USER.id);
+        if (freshSelf) {
+          setSessionUser(freshSelf);
+        }
+
+        if (isViewingSelf) {
+          viewedUser = freshSelf || CURRENT_USER;
+          renderProfileView(viewedUser, true);
+          setupEditForm(viewedUser);
+        } else {
+          const foundOther = allUsers.find((u) => u.id === requestedUserId);
+          if (foundOther) {
+            viewedUser = foundOther;
+            renderProfileView(foundOther, false);
+          } else {
+            showProfileAlert("Player profile not found; showing your profile.", "error");
+            isViewingSelf = true;
+            viewedUser = freshSelf || CURRENT_USER;
+            renderProfileView(viewedUser, true);
+            setupEditForm(viewedUser);
+          }
+        }
+      } catch (err) {
+        showProfileAlert("Sync error: " + err.message, "error");
+      }
+    }
+
+    bootProfile();
+  </script>
+</body>
+</html>
