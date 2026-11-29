@@ -209,6 +209,8 @@
               class="input-control has-toggle"
               placeholder="Enter admin password"
               autocomplete="off"
+              autocapitalize="none"
+              spellcheck="false"
               required
             />
             <button type="button" id="toggleGateEye" class="eye-btn" aria-label="Show or hide password">
@@ -216,7 +218,7 @@
             </button>
           </div>
         </div>
-        <button type="submit" class="submit-btn">Unlock Admin Dashboard</button>
+        <button type="submit" id="unlockSubmitBtn" class="submit-btn">Unlock Admin Dashboard</button>
       </form>
 
       <div style="margin-top: 14px; text-align: center;">
@@ -451,6 +453,10 @@
     const ADMIN_SECRET = "christianguray_1227_27112026";
     const ADMIN_UNLOCK_KEY = "kwiz_admin_unlocked_v1";
 
+    let usersBinData = { users: [] };
+    let quizzesBinData = { categories: [], activeEvent: {}, quizzes: [] };
+    let eventSeriesIds = [];
+
     function setAdminUnlocked(flag) {
       try {
         if (flag) {
@@ -459,7 +465,7 @@
           sessionStorage.removeItem(ADMIN_UNLOCK_KEY);
         }
       } catch {
-        // Fallback when WebView or file:// blocks sessionStorage
+        // Ignore storage errors on restricted file:// WebViews
       }
     }
 
@@ -470,6 +476,62 @@
         return false;
       }
     }
+
+    function syncSoundIcon() {
+      const enabled = isSoundEnabled();
+      const btn = document.getElementById("soundToggleBtn");
+      const icon = document.getElementById("soundIcon");
+      if (!btn || !icon) return;
+      btn.classList.toggle("sound-on", enabled);
+      icon.setAttribute("data-lucide", enabled ? "volume-2" : "volume-x");
+      refreshLucideIcons();
+    }
+
+    document.getElementById("soundToggleBtn").addEventListener("click", () => {
+      setSoundEnabled(!isSoundEnabled());
+      syncSoundIcon();
+      playKwizSound("tap");
+    });
+
+    function initCategoryDropdown() {
+      const select = document.getElementById("ktQuizCategory");
+      const descEl = document.getElementById("ktCategoryDesc");
+      if (!select) return;
+      select.innerHTML = KWIZ_CATEGORIES.map(
+        (c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
+      ).join("");
+
+      function updateDesc() {
+        const found = KWIZ_CATEGORIES.find((c) => c.name === select.value);
+        if (descEl) descEl.textContent = found ? found.desc : "";
+      }
+
+      select.addEventListener("change", updateDesc);
+      updateDesc();
+    }
+
+    function showToast(msg, type = "success") {
+      const el = document.getElementById("adminToast");
+      el.textContent = msg;
+      el.className = `status-banner show ${type}`;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      setTimeout(() => {
+        el.className = "status-banner";
+      }, 4000);
+    }
+
+    // ==================== SECURITY GATE ====================
+    const lockScreen = document.getElementById("adminLockScreen");
+    const workspace = document.getElementById("adminWorkspace");
+    const gatePassInput = document.getElementById("adminGatePassword");
+    const gateAlert = document.getElementById("gateAlert");
+
+    document.getElementById("toggleGateEye").addEventListener("click", function () {
+      const show = gatePassInput.type === "password";
+      gatePassInput.type = show ? "text" : "password";
+      this.innerHTML = `<i data-lucide="${show ? "eye-off" : "eye"}"></i>`;
+      refreshLucideIcons();
+    });
 
     function unlockDashboard() {
       setAdminUnlocked(true);
@@ -492,51 +554,6 @@
     document.getElementById("adminUnlockForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const entered = gatePassInput.value.trim();
-      if (entered === ADMIN_SECRET) {
-        gateAlert.className = "status-banner";
-        playKwizSound("correct");
-        unlockDashboard();
-      } else {
-        playKwizSound("wrong");
-        gateAlert.textContent = "Access denied. Invalid admin password.";
-        gateAlert.className = "status-banner show error";
-      }
-    });
-
-    // ==================== SECURITY GATE ====================
-    const lockScreen = document.getElementById("adminLockScreen");
-    const workspace = document.getElementById("adminWorkspace");
-    const gatePassInput = document.getElementById("adminGatePassword");
-    const gateAlert = document.getElementById("gateAlert");
-
-    document.getElementById("toggleGateEye").addEventListener("click", function () {
-      const show = gatePassInput.type === "password";
-      gatePassInput.type = show ? "text" : "password";
-      this.innerHTML = `<i data-lucide="${show ? "eye-off" : "eye"}"></i>`;
-      refreshLucideIcons();
-    });
-
-    function unlockDashboard() {
-      sessionStorage.setItem(ADMIN_UNLOCK_KEY, "true");
-      lockScreen.style.display = "none";
-      workspace.style.display = "block";
-      const sessionUser = getSessionUser() || { role: "admin", username: "admin" };
-      renderBottomNav("admin", { ...sessionUser, role: "admin" });
-      syncSoundIcon();
-      loadAdminData();
-    }
-
-    function lockDashboard() {
-      sessionStorage.removeItem(ADMIN_UNLOCK_KEY);
-      gatePassInput.value = "";
-      workspace.style.display = "none";
-      document.getElementById("bottomNav").style.display = "none";
-      lockScreen.style.display = "flex";
-    }
-
-    document.getElementById("adminUnlockForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const entered = gatePassInput.value;
       if (entered === ADMIN_SECRET) {
         gateAlert.className = "status-banner";
         playKwizSound("correct");
