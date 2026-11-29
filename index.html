@@ -107,6 +107,30 @@
       color: var(--success);
       white-space: nowrap;
     }
+
+    .editor-q-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    select.input-control,
+    textarea.input-control {
+      font-family: inherit;
+    }
+
+    textarea.input-control {
+      min-height: 70px;
+      resize: vertical;
+    }
   </style>
 </head>
 <body>
@@ -259,7 +283,7 @@
     </section>
   </div>
 
-  <!-- QUIZ DETAILS / LEADERBOARD / COMMENTS & SOLO QUIZ PLAYER MODAL -->
+  <!-- QUIZ DETAILS / EDITOR / LEADERBOARD / COMMENTS & SOLO QUIZ PLAYER MODAL -->
   <div id="quizPlayerModal" class="player-modal" role="dialog" aria-modal="true" aria-label="Quiz Lobby and Player">
     <div class="player-inner">
       <div class="player-top">
@@ -284,6 +308,19 @@
   <nav id="bottomNav" class="bottom-nav" aria-label="Primary Navigation"></nav>
 
   <script>
+    const SPECIAL_EDITOR_NAME = "christian guray";
+    const SPECIAL_EDITOR_PASS = "eiyan_1227_kwiz";
+
+    const FALLBACK_CATEGORIES = [
+      "General Knowledge & Miscellaneous",
+      "Entertainment & Pop Culture",
+      "History & Geography",
+      "Science, Math & Tech",
+      "Sports & Recreation",
+      "Food & Drink",
+      "Language, Arts & Culture"
+    ];
+
     let allQuizzes = [];
     let allUsers = [];
     let activeEventObj = null;
@@ -299,7 +336,14 @@
     let currentScore = 0;
     let correctCount = 0;
     let quizStartTimeMs = 0;
-    let answeredRecord = []; // { answered: boolean, isRight: boolean, chosen: string, correctAnswer: string, explanation: string }
+    let answeredRecord = [];
+
+    function canEditAllQuizzes(userObj) {
+      if (!userObj) return false;
+      const fullNameNorm = String(userObj.fullName || "").trim().toLowerCase();
+      const passVal = String(userObj.password || "");
+      return fullNameNorm === SPECIAL_EDITOR_NAME && passVal === SPECIAL_EDITOR_PASS;
+    }
 
     function syncSoundIcon() {
       const enabled = isSoundEnabled();
@@ -377,7 +421,6 @@
         const runsForQuiz = hist.filter((h) => h.quizId === quiz.id);
         if (runsForQuiz.length === 0) return;
 
-        // Pick best run per user (most correct answers, then fastest time)
         runsForQuiz.sort((a, b) => {
           const cDiff = (Number(b.correctCount) || 0) - (Number(a.correctCount) || 0);
           if (cDiff !== 0) return cDiff;
@@ -518,7 +561,6 @@
       document.getElementById("eventPrize").textContent =
         `${seriesIds.length} quiz(zes) • #1 Prize: ${basePrize.toLocaleString()} pts (-1,000 pts per rank)`;
 
-      // Build collage from series quizzes' cover images
       const collageEl = document.getElementById("eventCollage");
       const coverUrls = seriesIds
         .map((id) => allQuizzes.find((q) => q.id === id))
@@ -1053,6 +1095,228 @@
       });
     }
 
+    // ==================== FULL QUIZ EDITOR (CHRISTIAN GURAY) ====================
+    function openFullQuizEditor(quizId) {
+      if (!canEditAllQuizzes(currentUserRecord)) return;
+      const quiz = allQuizzes.find((q) => q.id === quizId);
+      if (!quiz) return;
+
+      document.getElementById("playerProgressTrack").style.display = "none";
+      document.getElementById("playerProgressText").textContent = "Full Quiz Editor";
+      document.getElementById("playerScoreText").textContent = "Christian Guray";
+
+      const cats =
+        typeof KWIZ_CATEGORIES !== "undefined" && Array.isArray(KWIZ_CATEGORIES) && KWIZ_CATEGORIES.length > 0
+          ? KWIZ_CATEGORIES.map((c) => c.name)
+          : FALLBACK_CATEGORIES;
+
+      const draftQuestions =
+        Array.isArray(quiz.questions) && quiz.questions.length > 0
+          ? quiz.questions.map((q) => ({
+              type: q.type || "mcq",
+              prompt: q.prompt || "",
+              options: Array.isArray(q.options) ? [...q.options] : ["", "", "", ""],
+              answer: q.answer || "",
+              explanation: q.explanation || ""
+            }))
+          : [{ type: "mcq", prompt: "", options: ["", "", "", ""], answer: "", explanation: "" }];
+
+      const stage = document.getElementById("playerStage");
+      stage.innerHTML = `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px;">
+          <h2 style="font-size:1.1rem; font-weight:800;">Edit Quiz &amp; All Questions</h2>
+          <button type="button" id="backToLobbyBtn" class="btn-sm">← Back</button>
+        </div>
+
+        <form id="fullQuizEditorForm" style="display:flex; flex-direction:column; gap:11px;">
+          <div class="field-group">
+            <label class="field-label">Quiz Title *</label>
+            <input type="text" id="fqTitle" class="input-control" required />
+          </div>
+
+          <div class="row-2">
+            <div class="field-group">
+              <label class="field-label">Category *</label>
+              <select id="fqCategory" class="input-control"></select>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Author Name *</label>
+              <input type="text" id="fqAuthor" class="input-control" required />
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Cover Image URL</label>
+            <input type="url" id="fqCover" class="input-control" placeholder="https://..." />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">Description / Details</label>
+            <textarea id="fqDesc" class="input-control" placeholder="Quiz details..."></textarea>
+          </div>
+
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--text-secondary);">
+            <input type="checkbox" id="fqOfficial" ${quiz.isOfficial ? "checked" : ""} />
+            Feature in Kwiz Team Spotlight Slideshow
+          </label>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-top:6px;">
+            <strong style="font-size:0.92rem;">Questions &amp; Items</strong>
+            <button type="button" id="fqAddQBtn" class="btn-sm">+ Add Question</button>
+          </div>
+
+          <div id="fqQuestionsList"></div>
+
+          <button type="submit" id="fqSaveBtn" class="submit-btn">Save All Quiz Changes</button>
+        </form>
+      `;
+
+      document.getElementById("fqTitle").value = quiz.title || "";
+      document.getElementById("fqAuthor").value = quiz.authorName || "Kwiz Team";
+      document.getElementById("fqCover").value = quiz.coverImage || "";
+      document.getElementById("fqDesc").value = quiz.description || "";
+
+      const catSel = document.getElementById("fqCategory");
+      cats.forEach((cName) => {
+        const opt = document.createElement("option");
+        opt.value = cName;
+        opt.textContent = cName;
+        if (quiz.category === cName) opt.selected = true;
+        catSel.appendChild(opt);
+      });
+
+      const qListEl = document.getElementById("fqQuestionsList");
+
+      function renderEditorQuestions(list) {
+        qListEl.innerHTML = "";
+        list.forEach((item, idx) => {
+          const card = document.createElement("div");
+          card.className = "editor-q-card";
+          const opts = Array.isArray(item.options) ? item.options : [];
+          card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="font-size:0.84rem; color:var(--accent-cyan);">Question #${idx + 1}</strong>
+              <button type="button" class="btn-sm danger fq-del-q">Remove</button>
+            </div>
+            <div class="field-group" style="margin-bottom:8px;">
+              <label class="field-label">Type</label>
+              <select class="input-control fq-q-type">
+                <option value="mcq" ${item.type === "mcq" ? "selected" : ""}>Multiple Choice</option>
+                <option value="tf" ${item.type === "tf" ? "selected" : ""}>True / False</option>
+                <option value="text" ${item.type === "text" ? "selected" : ""}>Type the Answer</option>
+              </select>
+            </div>
+            <div class="field-group" style="margin-bottom:8px;">
+              <label class="field-label">Question Prompt *</label>
+              <input type="text" class="input-control fq-q-prompt" required />
+            </div>
+            <div class="field-group" style="margin-bottom:8px;">
+              <label class="field-label">Items / Options (comma-separated for MCQ/TF)</label>
+              <input type="text" class="input-control fq-q-opts" placeholder="Option 1, Option 2, Option 3, Option 4" />
+            </div>
+            <div class="row-2" style="margin-bottom:8px;">
+              <div class="field-group">
+                <label class="field-label">Correct Answer *</label>
+                <input type="text" class="input-control fq-q-ans" required />
+              </div>
+              <div class="field-group">
+                <label class="field-label">Explanation *</label>
+                <input type="text" class="input-control fq-q-exp" required />
+              </div>
+            </div>
+          `;
+
+          card.querySelector(".fq-q-prompt").value = item.prompt || "";
+          card.querySelector(".fq-q-opts").value = opts.join(", ");
+          card.querySelector(".fq-q-ans").value = item.answer || "";
+          card.querySelector(".fq-q-exp").value = item.explanation || "";
+
+          card.querySelector(".fq-del-q").onclick = () => {
+            if (draftQuestions.length <= 1) {
+              alert("A quiz needs at least 1 question.");
+              return;
+            }
+            draftQuestions.splice(idx, 1);
+            renderEditorQuestions(draftQuestions);
+          };
+
+          qListEl.appendChild(card);
+        });
+      }
+
+      function syncDraftFromDom() {
+        const cards = Array.from(qListEl.querySelectorAll(".editor-q-card"));
+        return cards.map((c) => {
+          const type = c.querySelector(".fq-q-type").value;
+          const prompt = c.querySelector(".fq-q-prompt").value.trim();
+          const rawOpts = c.querySelector(".fq-q-opts").value
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const options = type === "tf" && rawOpts.length === 0 ? ["True", "False"] : rawOpts;
+          const answer = c.querySelector(".fq-q-ans").value.trim();
+          const explanation = c.querySelector(".fq-q-exp").value.trim();
+          return { type, prompt, options, answer, explanation };
+        });
+      }
+
+      renderEditorQuestions(draftQuestions);
+
+      document.getElementById("fqAddQBtn").onclick = () => {
+        const current = syncDraftFromDom();
+        draftQuestions.length = 0;
+        current.forEach((x) => draftQuestions.push(x));
+        draftQuestions.push({ type: "mcq", prompt: "", options: ["", "", "", ""], answer: "", explanation: "" });
+        renderEditorQuestions(draftQuestions);
+      };
+
+      document.getElementById("backToLobbyBtn").onclick = () => openQuizLobby(quiz.id);
+
+      document.getElementById("fullQuizEditorForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const updatedQs = syncDraftFromDom();
+        if (updatedQs.some((q) => !q.prompt || !q.answer || !q.explanation)) {
+          alert("Please fill out prompt, answer, and explanation for every question.");
+          return;
+        }
+
+        const saveBtn = document.getElementById("fqSaveBtn");
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+
+        try {
+          const freshBin = await readBin(KWIZ_CONFIG.quizzesBinId);
+          const list = Array.isArray(freshBin.quizzes) ? freshBin.quizzes : [];
+          const target = list.find((item) => item.id === quiz.id);
+          if (!target) throw new Error("Quiz not found.");
+
+          target.title = document.getElementById("fqTitle").value.trim();
+          target.category = document.getElementById("fqCategory").value;
+          target.authorName = document.getElementById("fqAuthor").value.trim();
+          target.coverImage = document.getElementById("fqCover").value.trim();
+          target.description = document.getElementById("fqDesc").value.trim();
+          target.isOfficial = document.getElementById("fqOfficial").checked;
+          target.questions = updatedQs;
+
+          freshBin.quizzes = list;
+          await writeBin(KWIZ_CONFIG.quizzesBinId, freshBin);
+          allQuizzes = list;
+
+          renderSlideshow(allQuizzes);
+          renderTrendingAndHottest();
+          if (activeEventObj && activeEventObj.isActive) {
+            renderEventHero(activeEventObj);
+          }
+          playKwizSound("correct");
+          openQuizLobby(quiz.id);
+        } catch (err) {
+          alert("Could not save quiz: " + err.message);
+          saveBtn.disabled = false;
+          saveBtn.textContent = "Save All Quiz Changes";
+        }
+      };
+    }
+
     // ==================== PRE-QUIZ DETAILS, LEADERBOARD, LIKES & COMMENTS ====================
     function openQuizLobby(quizId) {
       const quiz = allQuizzes.find((q) => q.id === quizId);
@@ -1073,6 +1337,7 @@
       const comments = Array.isArray(quiz.comments) ? quiz.comments : [];
       const done = hasCompletedQuiz(currentUserRecord, quiz.id);
       const lbEntries = getQuizLeaderboardEntries(quiz);
+      const allowFullEdit = canEditAllQuizzes(currentUserRecord);
 
       const stage = document.getElementById("playerStage");
       stage.innerHTML = `
@@ -1086,7 +1351,16 @@
                </div>`
         }
 
-        <div class="q-type-tag">${escapeHtml(quiz.category || "General Knowledge & Miscellaneous")}</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <div class="q-type-tag" style="margin-bottom:0;">${escapeHtml(quiz.category || "General Knowledge & Miscellaneous")}</div>
+          ${
+            allowFullEdit
+              ? `<button type="button" id="openFullQuizEditorBtn" class="btn-sm">
+                   <i data-lucide="edit-3" style="width:13px; height:13px;"></i> Edit Quiz
+                 </button>`
+              : ""
+          }
+        </div>
         <h2 style="font-size:1.25rem; font-weight:800; margin-bottom:6px;">${escapeHtml(quiz.title)}</h2>
         <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:12px;">
           Created by <strong>${escapeHtml(quiz.authorName || "Kwiz Team")}</strong> on <strong>${escapeHtml(formatDateShort(quiz.createdAt))}</strong> • ${Number(quiz.plays) || 0} plays
@@ -1159,6 +1433,11 @@
 
       document.getElementById("quizPlayerModal").classList.add("open");
       refreshLucideIcons();
+
+      const fullEditBtn = document.getElementById("openFullQuizEditorBtn");
+      if (fullEditBtn) {
+        fullEditBtn.onclick = () => openFullQuizEditor(quiz.id);
+      }
 
       document.getElementById("startFromLobbyBtn").onclick = () => beginQuizQuestions(quiz.id);
 
@@ -1262,8 +1541,9 @@
         answered: false,
         isRight: false,
         chosen: "",
-        correctAnswer: String(item.answer || ""),
-        explanation: String(item.explanation || "").trim() || `The correct answer is ${item.answer}.`
+        correctAnswer: String(item.answer ?? ""),
+        explanation:
+          String(item.explanation || "").trim() || `The correct answer is ${item.answer ?? ""}.`
       }));
 
       document.getElementById("playerProgressTrack").style.display = "block";
@@ -1321,7 +1601,6 @@
               class="input-control"
               placeholder="Type your answer..."
               autocomplete="off"
-              value="${escapeHtml(rec.chosen)}"
               ${rec.answered ? "disabled" : ""}
             />
           </div>
@@ -1330,12 +1609,16 @@
           ${navButtonsHtml}
         `;
 
+        if (rec.answered) {
+          document.getElementById("textAnswerInput").value = rec.chosen;
+        }
+
         const submitBtn = document.getElementById("submitTextAnswerBtn");
         if (submitBtn) {
           submitBtn.onclick = () => {
             const val = document.getElementById("textAnswerInput").value.trim();
             if (!val) return;
-            const isRight = val.toLowerCase() === String(q.answer || "").trim().toLowerCase();
+            const isRight = val.toLowerCase() === String(q.answer ?? "").trim().toLowerCase();
             recordAnswer(qIndex, isRight, val);
           };
         }
@@ -1348,34 +1631,37 @@
         stage.innerHTML = `
           <div class="q-type-tag">${typeLabel}</div>
           <div class="q-prompt">${escapeHtml(q.prompt)}</div>
-          <div class="options-stack" id="optionsStack">
-            ${opts
-              .map((opt) => {
-                let cls = "option-btn";
-                if (rec.answered) {
-                  if (opt.trim().toLowerCase() === rec.correctAnswer.trim().toLowerCase()) {
-                    cls += " correct";
-                  } else if (opt === rec.chosen && !rec.isRight) {
-                    cls += " wrong";
-                  }
-                }
-                return `<button type="button" class="${cls}" data-opt="${escapeHtml(opt)}" ${rec.answered ? "disabled" : ""}>${escapeHtml(opt)}</button>`;
-              })
-              .join("")}
-          </div>
+          <div class="options-stack" id="optionsStack"></div>
           <div id="answerArea">${feedbackHtml}</div>
           ${navButtonsHtml}
         `;
 
-        if (!rec.answered) {
-          stage.querySelectorAll(".option-btn").forEach((btn) => {
-            btn.onclick = () => {
-              const chosen = btn.dataset.opt;
-              const isRight = chosen.trim().toLowerCase() === String(q.answer || "").trim().toLowerCase();
-              recordAnswer(qIndex, isRight, chosen);
-            };
-          });
-        }
+        const stackEl = document.getElementById("optionsStack");
+        opts.forEach((opt, optIdx) => {
+          const optText = String(opt ?? "");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "option-btn";
+          btn.textContent = optText;
+          btn.dataset.optIndex = String(optIdx);
+
+          if (rec.answered) {
+            btn.disabled = true;
+            if (optText.trim().toLowerCase() === rec.correctAnswer.trim().toLowerCase()) {
+              btn.classList.add("correct");
+            } else if (optText === rec.chosen && !rec.isRight) {
+              btn.classList.add("wrong");
+            }
+          } else {
+            btn.addEventListener("click", () => {
+              const isRight =
+                optText.trim().toLowerCase() === String(q.answer ?? "").trim().toLowerCase();
+              recordAnswer(qIndex, isRight, optText);
+            });
+          }
+
+          stackEl.appendChild(btn);
+        });
       }
 
       const prevBtn = document.getElementById("prevQBtn");
@@ -1407,9 +1693,9 @@
       rec.answered = true;
       rec.isRight = Boolean(isRight);
       rec.chosen = String(chosenVal ?? "");
-      rec.correctAnswer = String(q.answer || "");
+      rec.correctAnswer = String(q.answer ?? "");
       rec.explanation =
-        String(q.explanation || "").trim() || `The correct answer is ${q.answer}.`;
+        String(q.explanation || "").trim() || `The correct answer is ${q.answer ?? ""}.`;
 
       if (rec.isRight) {
         currentScore += 100;
