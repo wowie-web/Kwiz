@@ -451,51 +451,57 @@
     const ADMIN_SECRET = "christianguray_1227_27112026";
     const ADMIN_UNLOCK_KEY = "kwiz_admin_unlocked_v1";
 
-    let usersBinData = { users: [] };
-    let quizzesBinData = { categories: [], activeEvent: {}, quizzes: [] };
-    let eventSeriesIds = [];
-
-    function syncSoundIcon() {
-      const enabled = isSoundEnabled();
-      const btn = document.getElementById("soundToggleBtn");
-      const icon = document.getElementById("soundIcon");
-      if (!btn || !icon) return;
-      btn.classList.toggle("sound-on", enabled);
-      icon.setAttribute("data-lucide", enabled ? "volume-2" : "volume-x");
-      refreshLucideIcons();
-    }
-
-    document.getElementById("soundToggleBtn").addEventListener("click", () => {
-      setSoundEnabled(!isSoundEnabled());
-      syncSoundIcon();
-      playKwizSound("tap");
-    });
-
-    function initCategoryDropdown() {
-      const select = document.getElementById("ktQuizCategory");
-      const descEl = document.getElementById("ktCategoryDesc");
-      select.innerHTML = KWIZ_CATEGORIES.map(
-        (c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
-      ).join("");
-
-      function updateDesc() {
-        const found = KWIZ_CATEGORIES.find((c) => c.name === select.value);
-        descEl.textContent = found ? found.desc : "";
+    function setAdminUnlocked(flag) {
+      try {
+        if (flag) {
+          sessionStorage.setItem(ADMIN_UNLOCK_KEY, "true");
+        } else {
+          sessionStorage.removeItem(ADMIN_UNLOCK_KEY);
+        }
+      } catch {
+        // Fallback when WebView or file:// blocks sessionStorage
       }
-
-      select.addEventListener("change", updateDesc);
-      updateDesc();
     }
 
-    function showToast(msg, type = "success") {
-      const el = document.getElementById("adminToast");
-      el.textContent = msg;
-      el.className = `status-banner show ${type}`;
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      setTimeout(() => {
-        el.className = "status-banner";
-      }, 4000);
+    function isAdminUnlocked() {
+      try {
+        return sessionStorage.getItem(ADMIN_UNLOCK_KEY) === "true";
+      } catch {
+        return false;
+      }
     }
+
+    function unlockDashboard() {
+      setAdminUnlocked(true);
+      lockScreen.style.display = "none";
+      workspace.style.display = "block";
+      const sessionUser = getSessionUser() || { role: "admin", username: "admin" };
+      renderBottomNav("admin", { ...sessionUser, role: "admin" });
+      syncSoundIcon();
+      loadAdminData();
+    }
+
+    function lockDashboard() {
+      setAdminUnlocked(false);
+      gatePassInput.value = "";
+      workspace.style.display = "none";
+      document.getElementById("bottomNav").style.display = "none";
+      lockScreen.style.display = "flex";
+    }
+
+    document.getElementById("adminUnlockForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const entered = gatePassInput.value.trim();
+      if (entered === ADMIN_SECRET) {
+        gateAlert.className = "status-banner";
+        playKwizSound("correct");
+        unlockDashboard();
+      } else {
+        playKwizSound("wrong");
+        gateAlert.textContent = "Access denied. Invalid admin password.";
+        gateAlert.className = "status-banner show error";
+      }
+    });
 
     // ==================== SECURITY GATE ====================
     const lockScreen = document.getElementById("adminLockScreen");
@@ -1228,7 +1234,7 @@
 
     initCategoryDropdown();
     applyEventBranding(document.getElementById("gateLogo"));
-    if (sessionStorage.getItem(ADMIN_UNLOCK_KEY) === "true") {
+    if (isAdminUnlocked()) {
       unlockDashboard();
     } else {
       refreshLucideIcons();
