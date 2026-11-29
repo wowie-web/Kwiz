@@ -170,12 +170,19 @@
 
     select.input-control {
       appearance: none;
+      background-color: var(--bg-input);
+      color: var(--text-primary);
       background-image: linear-gradient(45deg, transparent 50%, #94a3b8 50%),
         linear-gradient(135deg, #94a3b8 50%, transparent 50%);
       background-position: calc(100% - 18px) calc(50% - 3px), calc(100% - 13px) calc(50% - 3px);
       background-size: 5px 5px, 5px 5px;
       background-repeat: no-repeat;
       padding-right: 34px;
+    }
+
+    select.input-control option {
+      background-color: var(--bg-card);
+      color: var(--text-primary);
     }
 
     textarea.input-control {
@@ -287,7 +294,15 @@
 
           <div class="field-group">
             <label class="field-label" for="ktQuizCategory">Category *</label>
-            <select id="ktQuizCategory" class="input-control"></select>
+            <select id="ktQuizCategory" class="input-control">
+              <option value="General Knowledge & Miscellaneous">General Knowledge &amp; Miscellaneous</option>
+              <option value="Entertainment & Pop Culture">Entertainment &amp; Pop Culture</option>
+              <option value="History & Geography">History &amp; Geography</option>
+              <option value="Science, Math & Tech">Science, Math &amp; Tech</option>
+              <option value="Sports & Recreation">Sports &amp; Recreation</option>
+              <option value="Food & Drink">Food &amp; Drink</option>
+              <option value="Language, Arts & Culture">Language, Arts &amp; Culture</option>
+            </select>
             <small id="ktCategoryDesc" style="font-size:0.75rem; color:var(--text-muted);"></small>
           </div>
 
@@ -453,6 +468,54 @@
     const ADMIN_SECRET = "christianguray_1227_27112026";
     const ADMIN_UNLOCK_KEY = "kwiz_admin_unlocked_v1";
 
+    const FALLBACK_CATEGORIES = [
+      {
+        name: "General Knowledge & Miscellaneous",
+        desc: "Broad mixed-topic questions covering everyday facts and current affairs."
+      },
+      {
+        name: "Entertainment & Pop Culture",
+        desc: "Movies, TV shows, music, celebrities, gaming, and books/literature."
+      },
+      {
+        name: "History & Geography",
+        desc: "World events, historical figures, countries, capitals, landmarks, and maps."
+      },
+      {
+        name: "Science, Math & Tech",
+        desc: "Physics, biology, space, numbers, inventions, and digital trends."
+      },
+      {
+        name: "Sports & Recreation",
+        desc: "Teams, rules, athletes, major tournaments, and outdoor activities."
+      },
+      {
+        name: "Food & Drink",
+        desc: "Cuisines, ingredients, cooking methods, and beverages."
+      },
+      {
+        name: "Language, Arts & Culture",
+        desc: "Vocabulary, grammar, art movements, holidays, and religion."
+      }
+    ];
+
+    function getActiveCategories() {
+      if (typeof KWIZ_CATEGORIES !== "undefined" && Array.isArray(KWIZ_CATEGORIES) && KWIZ_CATEGORIES.length > 0) {
+        return KWIZ_CATEGORIES;
+      }
+      return FALLBACK_CATEGORIES;
+    }
+
+    function safeEscape(str) {
+      if (typeof escapeHtml === "function") return escapeHtml(str);
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     let usersBinData = { users: [] };
     let quizzesBinData = { categories: [], activeEvent: {}, quizzes: [] };
     let eventSeriesIds = [];
@@ -498,13 +561,29 @@
     function initCategoryDropdown() {
       const select = document.getElementById("ktQuizCategory");
       const descEl = document.getElementById("ktCategoryDesc");
-      if (!select || !Array.isArray(KWIZ_CATEGORIES)) return;
-      select.innerHTML = KWIZ_CATEGORIES.map(
-        (c) => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
-      ).join("");
+      const cats = getActiveCategories();
+      if (!select) return;
+
+      const previousValue = select.value;
+      select.innerHTML = "";
+
+      cats.forEach((c) => {
+        const label = String(c.name || "").trim();
+        if (!label) return;
+        const opt = document.createElement("option");
+        opt.value = label;
+        opt.textContent = label;
+        select.appendChild(opt);
+      });
+
+      if (previousValue && Array.from(select.options).some((o) => o.value === previousValue)) {
+        select.value = previousValue;
+      } else if (select.options.length > 0) {
+        select.selectedIndex = 0;
+      }
 
       function updateDesc() {
-        const found = KWIZ_CATEGORIES.find((c) => c.name === select.value);
+        const found = cats.find((c) => c.name === select.value);
         if (descEl) descEl.textContent = found ? found.desc : "";
       }
 
@@ -539,6 +618,7 @@
     function showWorkspaceImmediate() {
       lockScreen.style.display = "none";
       workspace.style.display = "block";
+      initCategoryDropdown();
       const sessionUser = (typeof getSessionUser === "function" && getSessionUser()) || {
         role: "admin",
         username: "admin"
@@ -596,6 +676,9 @@
         document.querySelectorAll(".admin-panel").forEach((p) => p.classList.remove("active"));
         btn.classList.add("active");
         document.getElementById(btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "createQuizTab") {
+          initCategoryDropdown();
+        }
       });
     });
 
@@ -700,8 +783,9 @@
 
     document.getElementById("kwizTeamQuizForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const cats = getActiveCategories();
       const title = document.getElementById("ktQuizTitle").value.trim();
-      const category = document.getElementById("ktQuizCategory").value;
+      const category = document.getElementById("ktQuizCategory").value || cats[0].name;
       const coverImage = document.getElementById("ktCoverImage").value.trim();
       const description = document.getElementById("ktQuizDesc").value.trim();
 
@@ -769,7 +853,7 @@
         };
 
         list.unshift(newQuiz);
-        freshBin.categories = KWIZ_CATEGORIES.map((c) => c.name);
+        freshBin.categories = cats.map((c) => c.name);
         freshBin.quizzes = list;
         await writeBin(KWIZ_CONFIG.quizzesBinId, freshBin);
 
@@ -809,7 +893,7 @@
           return `
             <div class="manage-card" style="padding:8px 12px; margin-bottom:0;">
               <span style="font-size:0.84rem; font-weight:700;">
-                Round ${idx + 1}: ${escapeHtml(label)}
+                Round ${idx + 1}: ${safeEscape(label)}
               </span>
               <div class="manage-actions">
                 ${idx > 0 ? `<button type="button" class="btn-sm" onclick="moveSeriesQuiz(${idx}, -1)">↑</button>` : ""}
@@ -852,14 +936,13 @@
     function populateEventQuizSelector() {
       const sel = document.getElementById("evSeriesQuizPicker");
       const quizzes = Array.isArray(quizzesBinData.quizzes) ? quizzesBinData.quizzes : [];
-      sel.innerHTML =
-        `<option value="">-- Choose a quiz to add to series --</option>` +
-        quizzes
-          .map(
-            (q) =>
-              `<option value="${escapeHtml(q.id)}">${escapeHtml(q.title)} (${escapeHtml(q.authorName || "Creator")})</option>`
-          )
-          .join("");
+      sel.innerHTML = `<option value="">-- Choose a quiz to add to series --</option>`;
+      quizzes.forEach((q) => {
+        const opt = document.createElement("option");
+        opt.value = q.id;
+        opt.textContent = `${q.title} (${q.authorName || "Creator"})`;
+        sel.appendChild(opt);
+      });
     }
 
     function fillEventFormFromBin() {
@@ -994,16 +1077,16 @@
             <div class="manage-card">
               <div style="min-width:0;">
                 <div style="font-size:0.94rem; font-weight:800;">
-                  ${escapeHtml(normalizeEmojiAvatar(u.avatar))} ${escapeHtml(u.fullName || u.username)}
-                  <span style="font-size:0.72rem; color:var(--accent-cyan);">(${escapeHtml(u.role || "user")})</span>
+                  ${safeEscape(normalizeEmojiAvatar(u.avatar))} ${safeEscape(u.fullName || u.username)}
+                  <span style="font-size:0.72rem; color:var(--accent-cyan);">(${safeEscape(u.role || "user")})</span>
                 </div>
                 <div style="font-size:0.78rem; color:var(--text-secondary);">
-                  @${escapeHtml(u.username)} • ${escapeHtml(rInfo.name)} (${pts.toLocaleString()} pts)
+                  @${safeEscape(u.username)} • ${safeEscape(rInfo.name)} (${pts.toLocaleString()} pts)
                 </div>
               </div>
               <div class="manage-actions">
-                <button type="button" class="btn-sm" onclick="openEditUserModal('${escapeHtml(u.id)}')">Edit</button>
-                <button type="button" class="btn-sm danger" onclick="deleteUserAccount('${escapeHtml(u.id)}')">Delete</button>
+                <button type="button" class="btn-sm" onclick="openEditUserModal('${safeEscape(u.id)}')">Edit</button>
+                <button type="button" class="btn-sm danger" onclick="deleteUserAccount('${safeEscape(u.id)}')">Delete</button>
               </div>
             </div>
           `;
@@ -1022,12 +1105,12 @@
         <form id="editUserForm" style="display:flex; flex-direction:column; gap:12px;">
           <div class="field-group">
             <label class="field-label">Full Name</label>
-            <input type="text" id="euFullName" class="input-control" value="${escapeHtml(user.fullName || "")}" required />
+            <input type="text" id="euFullName" class="input-control" value="${safeEscape(user.fullName || "")}" required />
           </div>
           <div class="row-2">
             <div class="field-group">
               <label class="field-label">Username</label>
-              <input type="text" id="euUsername" class="input-control" value="${escapeHtml(user.username || "")}" required />
+              <input type="text" id="euUsername" class="input-control" value="${safeEscape(user.username || "")}" required />
             </div>
             <div class="field-group">
               <label class="field-label">Role</label>
@@ -1132,15 +1215,15 @@
           <div class="manage-card">
             <div style="min-width:0;">
               <div style="font-size:0.94rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${escapeHtml(q.title)}
+                ${safeEscape(q.title)}
               </div>
               <div style="font-size:0.78rem; color:var(--text-secondary);">
-                ${escapeHtml(q.category || "General Knowledge & Miscellaneous")} • by ${escapeHtml(q.authorName || "Player")} • ${(q.questions || []).length} Qs
+                ${safeEscape(q.category || "General Knowledge & Miscellaneous")} • by ${safeEscape(q.authorName || "Player")} • ${(q.questions || []).length} Qs
               </div>
             </div>
             <div class="manage-actions">
-              <button type="button" class="btn-sm" onclick="openEditQuizModal('${escapeHtml(q.id)}')">Edit</button>
-              <button type="button" class="btn-sm danger" onclick="deleteQuizItem('${escapeHtml(q.id)}')">Delete</button>
+              <button type="button" class="btn-sm" onclick="openEditQuizModal('${safeEscape(q.id)}')">Edit</button>
+              <button type="button" class="btn-sm danger" onclick="deleteQuizItem('${safeEscape(q.id)}')">Delete</button>
             </div>
           </div>
         `
@@ -1154,33 +1237,30 @@
       const quiz = (quizzesBinData.quizzes || []).find((q) => q.id === quizId);
       if (!quiz) return;
 
-      const catOptions = KWIZ_CATEGORIES.map(
-        (c) =>
-          `<option value="${escapeHtml(c.name)}" ${quiz.category === c.name ? "selected" : ""}>${escapeHtml(c.name)}</option>`
-      ).join("");
+      const cats = getActiveCategories();
 
       document.getElementById("editModalTitle").textContent = "Edit Quiz & Details";
       document.getElementById("editModalBody").innerHTML = `
         <form id="editQuizForm" style="display:flex; flex-direction:column; gap:12px;">
           <div class="field-group">
             <label class="field-label">Quiz Title</label>
-            <input type="text" id="eqTitle" class="input-control" value="${escapeHtml(quiz.title || "")}" required />
+            <input type="text" id="eqTitle" class="input-control" value="${safeEscape(quiz.title || "")}" required />
           </div>
           <div class="field-group">
             <label class="field-label">Category</label>
-            <select id="eqCategory" class="input-control">${catOptions}</select>
+            <select id="eqCategory" class="input-control"></select>
           </div>
           <div class="field-group">
             <label class="field-label">Author Display Name</label>
-            <input type="text" id="eqAuthor" class="input-control" value="${escapeHtml(quiz.authorName || "")}" required />
+            <input type="text" id="eqAuthor" class="input-control" value="${safeEscape(quiz.authorName || "")}" required />
           </div>
           <div class="field-group">
             <label class="field-label">Cover Image URL (for Slideshow &amp; Details)</label>
-            <input type="url" id="eqCover" class="input-control" value="${escapeHtml(quiz.coverImage || "")}" placeholder="https://..." />
+            <input type="url" id="eqCover" class="input-control" value="${safeEscape(quiz.coverImage || "")}" placeholder="https://..." />
           </div>
           <div class="field-group">
             <label class="field-label">Quiz Details / Description</label>
-            <textarea id="eqDesc" class="input-control" placeholder="Add details for this quiz...">${escapeHtml(quiz.description || "")}</textarea>
+            <textarea id="eqDesc" class="input-control" placeholder="Add details for this quiz...">${safeEscape(quiz.description || "")}</textarea>
           </div>
           <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--text-secondary);">
             <input type="checkbox" id="eqOfficial" ${quiz.isOfficial ? "checked" : ""} />
@@ -1189,6 +1269,15 @@
           <button type="submit" class="submit-btn">Save Quiz Changes</button>
         </form>
       `;
+
+      const eqCatSelect = document.getElementById("eqCategory");
+      cats.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        opt.textContent = c.name;
+        if (quiz.category === c.name) opt.selected = true;
+        eqCatSelect.appendChild(opt);
+      });
 
       document.getElementById("adminEditModal").classList.add("open");
       if (typeof refreshLucideIcons === "function") refreshLucideIcons();
@@ -1272,6 +1361,7 @@
           }
         }
 
+        initCategoryDropdown();
         fillEventFormFromBin();
         renderUsersDashboard();
         renderQuizzesDashboard();
