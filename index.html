@@ -11,6 +11,103 @@
   <script>
     const CURRENT_USER = requireAuth();
   </script>
+  <style>
+    .event-hero-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow-card);
+      cursor: pointer;
+    }
+
+    .event-collage {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 2px;
+      height: 118px;
+      background: var(--bg-elevated);
+    }
+
+    .event-collage.single {
+      grid-template-columns: 1fr;
+    }
+
+    .event-collage.triple {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .event-collage img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .event-collage-placeholder {
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.35), rgba(245, 158, 11, 0.25));
+      color: var(--accent-warm);
+      font-weight: 800;
+      font-size: 0.85rem;
+    }
+
+    .event-hero-body {
+      padding: 13px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .countdown-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      background: rgba(6, 182, 212, 0.14);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-top: 6px;
+    }
+
+    .q-nav-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .lb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 7px;
+      font-size: 0.84rem;
+    }
+
+    .lb-rank-badge {
+      font-weight: 800;
+      color: var(--accent-warm);
+      min-width: 28px;
+    }
+
+    .lb-prize-tag {
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: var(--success);
+      white-space: nowrap;
+    }
+  </style>
 </head>
 <body>
   <div class="app-shell">
@@ -71,14 +168,21 @@
       <div id="searchResultsPanel" class="search-results-panel" role="listbox"></div>
     </section>
 
-    <!-- LIVE EVENT BANNER -->
-    <section id="eventBanner" class="event-banner" aria-label="Active Event">
-      <div>
-        <span class="event-tag">Live Event</span>
-        <h2 id="eventTitle" style="font-size: 1rem; font-weight: 800;">Special Contest</h2>
-        <p id="eventPrize" style="font-size: 0.8rem; color: var(--text-secondary);"></p>
+    <!-- LIVE EVENT COLLAGE & COUNTDOWN CARD -->
+    <section id="eventHeroCard" class="event-hero-card" style="display:none;" aria-label="Active Event">
+      <div id="eventCollage" class="event-collage"></div>
+      <div class="event-hero-body">
+        <div style="min-width:0;">
+          <span class="event-tag">Live Event Series</span>
+          <h2 id="eventTitle" style="font-size: 1rem; font-weight: 800;">Special Contest</h2>
+          <p id="eventPrize" style="font-size: 0.78rem; color: var(--text-secondary);"></p>
+          <div id="eventCountdown" class="countdown-pill">
+            <i data-lucide="clock" style="width:13px; height:13px;"></i>
+            <span id="eventCountdownText">Counting down...</span>
+          </div>
+        </div>
+        <button type="button" id="eventOpenBtn" class="btn-play">Open Series</button>
       </div>
-      <button type="button" id="eventPlayBtn" class="btn-play" style="display: none;">Join</button>
     </section>
 
     <!-- KWIZ TEAM SLIDESHOW -->
@@ -155,7 +259,7 @@
     </section>
   </div>
 
-  <!-- QUIZ DETAILS / COMMENTS & SOLO QUIZ PLAYER MODAL -->
+  <!-- QUIZ DETAILS / LEADERBOARD / COMMENTS & SOLO QUIZ PLAYER MODAL -->
   <div id="quizPlayerModal" class="player-modal" role="dialog" aria-modal="true" aria-label="Quiz Lobby and Player">
     <div class="player-inner">
       <div class="player-top">
@@ -182,6 +286,8 @@
   <script>
     let allQuizzes = [];
     let allUsers = [];
+    let activeEventObj = null;
+    let countdownInterval = null;
     let currentUserRecord = CURRENT_USER;
     let currentSlideIndex = 0;
     let slideTimer = null;
@@ -192,6 +298,8 @@
     let qIndex = 0;
     let currentScore = 0;
     let correctCount = 0;
+    let quizStartTimeMs = 0;
+    let answeredRecord = []; // { answered: boolean, isRight: boolean, chosen: string, correctAnswer: string, explanation: string }
 
     function syncSoundIcon() {
       const enabled = isSoundEnabled();
@@ -246,6 +354,336 @@
     function hasUserLiked(quiz) {
       if (!currentUserRecord || !Array.isArray(quiz.likedBy)) return false;
       return quiz.likedBy.includes(currentUserRecord.id);
+    }
+
+    function formatDateShort(isoStr) {
+      if (!isoStr) return "Unknown date";
+      const dt = new Date(isoStr);
+      if (Number.isNaN(dt.getTime())) return "Unknown date";
+      return dt.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return m > 0 ? `${m}m ${rem}s` : `${rem}s`;
+    }
+
+    function getQuizLeaderboardEntries(quiz) {
+      const entries = [];
+      allUsers.forEach((u) => {
+        const hist = Array.isArray(u.history) ? u.history : [];
+        const runsForQuiz = hist.filter((h) => h.quizId === quiz.id);
+        if (runsForQuiz.length === 0) return;
+
+        // Pick best run per user (most correct answers, then fastest time)
+        runsForQuiz.sort((a, b) => {
+          const cDiff = (Number(b.correctCount) || 0) - (Number(a.correctCount) || 0);
+          if (cDiff !== 0) return cDiff;
+          return (Number(a.durationSec) || 999999) - (Number(b.durationSec) || 999999);
+        });
+
+        const best = runsForQuiz[0];
+        entries.push({
+          userId: u.id,
+          username: u.username || u.fullName || "Player",
+          avatar: normalizeEmojiAvatar(u.avatar),
+          correctCount: Number(best.correctCount) || 0,
+          totalQuestions: Number(best.totalQuestions) || (quiz.questions || []).length || 1,
+          durationSec: Number(best.durationSec) || 0,
+          playedAt: best.playedAt || ""
+        });
+      });
+
+      entries.sort((a, b) => {
+        if (b.correctCount !== a.correctCount) return b.correctCount - a.correctCount;
+        return a.durationSec - b.durationSec;
+      });
+
+      return entries;
+    }
+
+    function renderLeaderboardHtml(entries) {
+      if (!entries || entries.length === 0) {
+        return `<div style="font-size:0.83rem; color:var(--text-muted);">No leaderboard runs yet. Be the first to finish!</div>`;
+      }
+
+      return entries
+        .map(
+          (e, idx) => `
+          <div class="lb-row">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <span class="lb-rank-badge">#${idx + 1}</span>
+              <span style="font-size:1.05rem;">${escapeHtml(e.avatar)}</span>
+              <div style="min-width:0;">
+                <div style="font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                  @${escapeHtml(e.username)}
+                </div>
+                <div style="font-size:0.73rem; color:var(--text-secondary);">
+                  Taken ${escapeHtml(formatDateShort(e.playedAt))}
+                </div>
+              </div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+              <div style="font-weight:800; color:var(--success);">${e.correctCount}/${e.totalQuestions} right</div>
+              <div style="font-size:0.73rem; color:var(--accent-cyan);">${escapeHtml(formatDuration(e.durationSec))}</div>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    // ==================== EVENT COLLAGE, COUNTDOWN & SERIES MODAL ====================
+    function getEventSeriesQuizIds(ev) {
+      if (!ev) return [];
+      if (Array.isArray(ev.seriesQuizIds) && ev.seriesQuizIds.length > 0) return ev.seriesQuizIds;
+      if (ev.contestQuizId) return [ev.contestQuizId];
+      return [];
+    }
+
+    function parseEventBasePrize(prizeStr) {
+      const digits = String(prizeStr || "").replace(/[^0-9]/g, "");
+      const parsed = Number(digits);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 5000;
+    }
+
+    function getEventStandings(ev) {
+      const seriesIds = getEventSeriesQuizIds(ev);
+      if (seriesIds.length === 0) return [];
+
+      const rows = [];
+      allUsers.forEach((u) => {
+        const hist = Array.isArray(u.history) ? u.history : [];
+        let totalCorrect = 0;
+        let totalTime = 0;
+        let completedRounds = 0;
+        let latestPlay = "";
+
+        seriesIds.forEach((qId) => {
+          const matching = hist.filter((h) => h.quizId === qId);
+          if (matching.length > 0) {
+            completedRounds += 1;
+            matching.sort((a, b) => (Number(b.correctCount) || 0) - (Number(a.correctCount) || 0));
+            const best = matching[0];
+            totalCorrect += Number(best.correctCount) || 0;
+            totalTime += Number(best.durationSec) || 0;
+            if (!latestPlay || (best.playedAt && best.playedAt > latestPlay)) {
+              latestPlay = best.playedAt;
+            }
+          }
+        });
+
+        if (completedRounds > 0) {
+          rows.push({
+            userId: u.id,
+            username: u.username || u.fullName || "Player",
+            avatar: normalizeEmojiAvatar(u.avatar),
+            completedRounds,
+            totalCorrect,
+            totalTime,
+            playedAt: latestPlay
+          });
+        }
+      });
+
+      rows.sort((a, b) => {
+        if (b.completedRounds !== a.completedRounds) return b.completedRounds - a.completedRounds;
+        if (b.totalCorrect !== a.totalCorrect) return b.totalCorrect - a.totalCorrect;
+        return a.totalTime - b.totalTime;
+      });
+
+      const basePrize = parseEventBasePrize(ev.prize);
+      return rows.map((r, idx) => ({
+        ...r,
+        prizePoints: Math.max(0, basePrize - idx * 1000)
+      }));
+    }
+
+    function renderEventHero(ev) {
+      const card = document.getElementById("eventHeroCard");
+      if (!ev || !ev.isActive) {
+        card.style.display = "none";
+        if (countdownInterval) clearInterval(countdownInterval);
+        return;
+      }
+
+      activeEventObj = ev;
+      card.style.display = "block";
+      document.getElementById("eventTitle").textContent = ev.title || "Kwiz Live Event Series";
+
+      const seriesIds = getEventSeriesQuizIds(ev);
+      const basePrize = parseEventBasePrize(ev.prize);
+      document.getElementById("eventPrize").textContent =
+        `${seriesIds.length} quiz(zes) • #1 Prize: ${basePrize.toLocaleString()} pts (-1,000 pts per rank)`;
+
+      // Build collage from series quizzes' cover images
+      const collageEl = document.getElementById("eventCollage");
+      const coverUrls = seriesIds
+        .map((id) => allQuizzes.find((q) => q.id === id))
+        .filter(Boolean)
+        .map((q) => String(q.coverImage || q.imageUrl || q.image || "").trim())
+        .filter(Boolean)
+        .slice(0, 4);
+
+      collageEl.className = "event-collage";
+      if (coverUrls.length === 1) collageEl.classList.add("single");
+      else if (coverUrls.length === 3) collageEl.classList.add("triple");
+
+      if (coverUrls.length > 0) {
+        collageEl.innerHTML = coverUrls
+          .map((url) => `<img src="${escapeHtml(url)}" alt="Event Quiz Cover" onerror="this.remove()" />`)
+          .join("");
+      } else {
+        collageEl.innerHTML = `<div class="event-collage-placeholder">EVENT SERIES COLLAGE</div>`;
+      }
+
+      function updateCountdown() {
+        const endMs = ev.endsAt ? new Date(ev.endsAt).getTime() : 0;
+        const diff = endMs - Date.now();
+        const textEl = document.getElementById("eventCountdownText");
+        if (!endMs || diff <= 0) {
+          textEl.textContent = "Event Ended — Prizes Ready";
+        } else {
+          const days = Math.floor(diff / 86400000);
+          const hrs = Math.floor((diff % 86400000) / 3600000);
+          const mins = Math.floor((diff % 3600000) / 60000);
+          const secs = Math.floor((diff % 60000) / 1000);
+          textEl.textContent = `Ends in ${days}d ${hrs}h ${mins}m ${secs}s`;
+        }
+      }
+
+      updateCountdown();
+      if (countdownInterval) clearInterval(countdownInterval);
+      countdownInterval = setInterval(updateCountdown, 1000);
+
+      const openSeriesHandler = () => openEventSeriesModal(ev);
+      card.onclick = openSeriesHandler;
+      document.getElementById("eventOpenBtn").onclick = (e) => {
+        e.stopPropagation();
+        openSeriesHandler();
+      };
+      refreshLucideIcons();
+    }
+
+    function openEventSeriesModal(ev) {
+      const seriesIds = getEventSeriesQuizIds(ev);
+      const standings = getEventStandings(ev);
+      const isEnded = ev.endsAt ? Date.now() >= new Date(ev.endsAt).getTime() : false;
+      const myStanding = standings.find((s) => s.userId === currentUserRecord.id);
+      const alreadyClaimed = Array.isArray(currentUserRecord.claimedEvents) && currentUserRecord.claimedEvents.includes(ev.title);
+
+      document.getElementById("playerProgressTrack").style.display = "none";
+      document.getElementById("playerProgressText").textContent = "Event Series";
+      document.getElementById("playerScoreText").textContent = `${seriesIds.length} Quizzes`;
+
+      const seriesQuizzesHtml =
+        seriesIds.length === 0
+          ? `<div class="empty-box">No quizzes added to this event series yet.</div>`
+          : seriesIds
+              .map((qId, idx) => {
+                const q = allQuizzes.find((item) => item.id === qId);
+                const done = hasCompletedQuiz(currentUserRecord, qId);
+                return `
+                  <div class="quiz-card" style="margin-bottom:8px;">
+                    <div class="quiz-info">
+                      <div class="quiz-cat">Event Quiz #${idx + 1}</div>
+                      <h3 class="quiz-title">${escapeHtml(q ? q.title : `Quiz (${qId})`)}</h3>
+                      <div class="quiz-meta">${escapeHtml(q ? q.category || "Mix" : "")} • ${done ? "Completed" : "Not played yet"}</div>
+                    </div>
+                    ${
+                      q
+                        ? `<button type="button" class="btn-play" onclick="openQuizLobby('${escapeHtml(q.id)}')">${done ? "Lobby" : "Play"}</button>`
+                        : ""
+                    }
+                  </div>
+                `;
+              })
+              .join("");
+
+      const standingsHtml =
+        standings.length === 0
+          ? `<div style="font-size:0.83rem; color:var(--text-muted);">No event participants yet.</div>`
+          : standings
+              .map(
+                (s, idx) => `
+                <div class="lb-row">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="lb-rank-badge">#${idx + 1}</span>
+                    <span>${escapeHtml(s.avatar)} <strong>@${escapeHtml(s.username)}</strong></span>
+                  </div>
+                  <div style="text-align:right;">
+                    <div class="lb-prize-tag">+${s.prizePoints.toLocaleString()} pts</div>
+                    <div style="font-size:0.72rem; color:var(--text-secondary);">
+                      ${s.totalCorrect} right • ${escapeHtml(formatDuration(s.totalTime))}
+                    </div>
+                  </div>
+                </div>
+              `
+              )
+              .join("");
+
+      const stage = document.getElementById("playerStage");
+      stage.innerHTML = `
+        <div class="q-type-tag">Event Series</div>
+        <h2 style="font-size:1.25rem; font-weight:800; margin-bottom:6px;">${escapeHtml(ev.title || "Live Event")}</h2>
+        <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:14px;">
+          Rank #1 wins the full prize (${parseEventBasePrize(ev.prize).toLocaleString()} pts), and each rank below is reduced by 1,000 pts.
+        </p>
+
+        <h3 style="font-size:0.95rem; font-weight:800; margin-bottom:8px;">Series Quizzes</h3>
+        <div style="margin-bottom:16px;">${seriesQuizzesHtml}</div>
+
+        <h3 style="font-size:0.95rem; font-weight:800; margin-bottom:8px;">Event Leaderboard &amp; Point Prizes</h3>
+        <div>${standingsHtml}</div>
+
+        ${
+          isEnded && myStanding && myStanding.prizePoints > 0 && !alreadyClaimed
+            ? `<button type="button" id="claimEventPrizeBtn" class="submit-btn" style="margin-top:14px;">
+                 Claim My Rank Prize (+${myStanding.prizePoints.toLocaleString()} pts)
+               </button>`
+            : alreadyClaimed
+            ? `<div class="explanation-box">You have already claimed your event prize points!</div>`
+            : ""
+        }
+      `;
+
+      document.getElementById("quizPlayerModal").classList.add("open");
+      refreshLucideIcons();
+
+      const claimBtn = document.getElementById("claimEventPrizeBtn");
+      if (claimBtn) {
+        claimBtn.onclick = async () => {
+          claimBtn.disabled = true;
+          try {
+            const freshUsersBin = await readBin(KWIZ_CONFIG.usersBinId);
+            const uList = Array.isArray(freshUsersBin.users) ? freshUsersBin.users : [];
+            const me = uList.find((u) => u.id === currentUserRecord.id);
+            if (!me) return;
+            if (!Array.isArray(me.claimedEvents)) me.claimedEvents = [];
+            if (me.claimedEvents.includes(ev.title)) return;
+
+            if (!me.stats) me.stats = { quizzesPlayed: 0, quizzesCreated: 0, totalScore: 0 };
+            me.stats.totalScore = Math.min(
+              KWIZ_CONFIG.maxPoints,
+              (Number(me.stats.totalScore) || 0) + myStanding.prizePoints
+            );
+            me.claimedEvents.push(ev.title);
+
+            freshUsersBin.users = uList;
+            await writeBin(KWIZ_CONFIG.usersBinId, freshUsersBin);
+            allUsers = uList;
+            currentUserRecord = me;
+            setSessionUser(me);
+            initTopUserAndRank(me);
+            playKwizSound("complete");
+            openEventSeriesModal(ev);
+          } catch (err) {
+            alert("Could not claim prize: " + err.message);
+          }
+        };
+      }
     }
 
     // ==================== SLIDESHOW ====================
@@ -309,7 +747,7 @@
                     type="button"
                     class="btn-play"
                     onclick="event.stopPropagation(); openQuizLobby('${escapeHtml(q.id)}')"
-                  >${done ? "Details / Key" : "View Quiz"}</button>
+                  >${done ? "Lobby / Key" : "View Quiz"}</button>
                 </div>
               </div>
             </article>
@@ -412,7 +850,7 @@
     }
 
     // ==================== TRENDING & HOTTEST ====================
-    function buildQuizCardHtml(quiz, rankBadge = "") {
+    function buildQuizCardHtml(quiz) {
       const imgUrl = String(quiz.coverImage || quiz.imageUrl || quiz.image || "").trim();
       const hasImg = Boolean(imgUrl);
       const liked = hasUserLiked(quiz);
@@ -476,14 +914,8 @@
         .sort((a, b) => getLikeCount(b) - getLikeCount(a))
         .slice(0, 6);
 
-      trendingContainer.innerHTML = trending
-        .map((q, idx) => buildQuizCardHtml(q, `#${idx + 1}`))
-        .join("");
-
-      hottestContainer.innerHTML = hottest
-        .map((q) => buildQuizCardHtml(q, "HOT"))
-        .join("");
-
+      trendingContainer.innerHTML = trending.map((q) => buildQuizCardHtml(q)).join("");
+      hottestContainer.innerHTML = hottest.map((q) => buildQuizCardHtml(q)).join("");
       refreshLucideIcons();
     }
 
@@ -495,16 +927,11 @@
         const target = quizzes.find((q) => q.id === quizId);
         if (!target) return;
 
-        if (!Array.isArray(target.likedBy)) {
-          target.likedBy = [];
-        }
+        if (!Array.isArray(target.likedBy)) target.likedBy = [];
 
         const idx = target.likedBy.indexOf(currentUserRecord.id);
-        if (idx === -1) {
-          target.likedBy.push(currentUserRecord.id);
-        } else {
-          target.likedBy.splice(idx, 1);
-        }
+        if (idx === -1) target.likedBy.push(currentUserRecord.id);
+        else target.likedBy.splice(idx, 1);
         target.likes = target.likedBy.length;
 
         freshBin.quizzes = quizzes;
@@ -521,7 +948,7 @@
       }
     }
 
-    // ==================== SMART SEARCH (Quizzes + Users) ====================
+    // ==================== SMART SEARCH ====================
     function setupSmartSearch() {
       const input = document.getElementById("smartSearchInput");
       const clearBtn = document.getElementById("searchClearBtn");
@@ -626,7 +1053,7 @@
       });
     }
 
-    // ==================== PRE-QUIZ DETAILS, LIKES & COMMENTS ====================
+    // ==================== PRE-QUIZ DETAILS, LEADERBOARD, LIKES & COMMENTS ====================
     function openQuizLobby(quizId) {
       const quiz = allQuizzes.find((q) => q.id === quizId);
       if (!quiz) return;
@@ -645,6 +1072,7 @@
       const likes = getLikeCount(quiz);
       const comments = Array.isArray(quiz.comments) ? quiz.comments : [];
       const done = hasCompletedQuiz(currentUserRecord, quiz.id);
+      const lbEntries = getQuizLeaderboardEntries(quiz);
 
       const stage = document.getElementById("playerStage");
       stage.innerHTML = `
@@ -661,14 +1089,14 @@
         <div class="q-type-tag">${escapeHtml(quiz.category || "General Knowledge & Miscellaneous")}</div>
         <h2 style="font-size:1.25rem; font-weight:800; margin-bottom:6px;">${escapeHtml(quiz.title)}</h2>
         <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:12px;">
-          Created by <strong>${escapeHtml(quiz.authorName || "Kwiz Team")}</strong> • ${Number(quiz.plays) || 0} plays
+          Created by <strong>${escapeHtml(quiz.authorName || "Kwiz Team")}</strong> on <strong>${escapeHtml(formatDateShort(quiz.createdAt))}</strong> • ${Number(quiz.plays) || 0} plays
         </p>
 
         <p style="font-size:0.9rem; color:var(--text-primary); margin-bottom:16px;">
           ${
             hasDetails
               ? escapeHtml(quiz.description)
-              : `<span style="color:var(--text-secondary); font-style:italic;">No extra details added yet for this quiz.</span>`
+              : `<span style="color:var(--text-secondary); font-style:italic;">No extra description added yet. Created by ${escapeHtml(quiz.authorName || "Kwiz Team")} on ${escapeHtml(formatDateShort(quiz.createdAt))}.</span>`
           }
         </p>
 
@@ -679,6 +1107,15 @@
           <button type="button" id="startFromLobbyBtn" class="submit-btn" style="margin-top:0; flex:1;">
             ${done ? "Replay with Key" : "Start Quiz"}
           </button>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;" />
+
+        <h3 style="font-size:0.96rem; font-weight:800; margin-bottom:10px;">
+          Quiz Leaderboard (Most Correct &amp; Fastest Time)
+        </h3>
+        <div style="margin-bottom:16px;">
+          ${renderLeaderboardHtml(lbEntries)}
         </div>
 
         <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;" />
@@ -756,7 +1193,7 @@
       };
     }
 
-    // ==================== SOLO QUIZ PLAYER + EXPLANATIONS ====================
+    // ==================== SOLO QUIZ PLAYER + EXPLANATIONS + PREV/NEXT ====================
     async function beginQuizQuestions(quizId) {
       const quiz = allQuizzes.find((q) => q.id === quizId);
       if (!quiz || !Array.isArray(quiz.questions) || quiz.questions.length === 0) {
@@ -820,6 +1257,14 @@
       qIndex = 0;
       currentScore = 0;
       correctCount = 0;
+      quizStartTimeMs = Date.now();
+      answeredRecord = quiz.questions.map((item) => ({
+        answered: false,
+        isRight: false,
+        chosen: "",
+        correctAnswer: String(item.answer || ""),
+        explanation: String(item.explanation || "").trim() || `The correct answer is ${item.answer}.`
+      }));
 
       document.getElementById("playerProgressTrack").style.display = "block";
       renderQuestionStep();
@@ -828,6 +1273,7 @@
     function renderQuestionStep() {
       const total = activeQuiz.questions.length;
       const q = activeQuiz.questions[qIndex];
+      const rec = answeredRecord[qIndex];
 
       document.getElementById("playerProgressText").textContent = `${qIndex + 1} / ${total}`;
       document.getElementById("playerScoreText").textContent = `${currentScore} pts`;
@@ -837,25 +1283,62 @@
       const typeLabel =
         q.type === "tf" ? "True / False" : q.type === "text" ? "Type the Answer" : "Multiple Choice";
 
+      const hasPreviousAnswered = qIndex > 0 && answeredRecord[qIndex - 1]?.answered;
+      const prevBtnHtml = hasPreviousAnswered
+        ? `<button type="button" id="prevQBtn" class="btn-ghost" style="flex:1;">← Previous</button>`
+        : "";
+
+      const nextBtnHtml = rec.answered
+        ? `<button type="button" id="nextQBtn" class="submit-btn" style="margin-top:0; flex:2;">
+             ${qIndex + 1 < total ? "Next Question →" : "Finish & Save Score"}
+           </button>`
+        : "";
+
+      const navButtonsHtml =
+        prevBtnHtml || nextBtnHtml
+          ? `<div class="q-nav-row">${prevBtnHtml}${nextBtnHtml}</div>`
+          : "";
+
+      const feedbackHtml = rec.answered
+        ? `
+          <div style="margin-top:14px; font-size:0.9rem; font-weight:800; color:${rec.isRight ? "var(--success)" : "var(--danger)"};">
+            ${rec.isRight ? "Correct! +100 pts" : `Incorrect — Answer: ${escapeHtml(rec.correctAnswer)}`}
+          </div>
+          <div class="explanation-box">
+            <strong style="color:var(--text-primary);">Explanation:</strong> ${escapeHtml(rec.explanation)}
+          </div>
+        `
+        : "";
+
       if (q.type === "text") {
         stage.innerHTML = `
           <div class="q-type-tag">${typeLabel}</div>
           <div class="q-prompt">${escapeHtml(q.prompt)}</div>
           <div class="field-group" style="margin-bottom:12px;">
-            <input type="text" id="textAnswerInput" class="input-control" placeholder="Type your answer..." autocomplete="off" />
+            <input
+              type="text"
+              id="textAnswerInput"
+              class="input-control"
+              placeholder="Type your answer..."
+              autocomplete="off"
+              value="${escapeHtml(rec.chosen)}"
+              ${rec.answered ? "disabled" : ""}
+            />
           </div>
-          <button type="button" id="submitTextAnswerBtn" class="submit-btn">Submit Answer</button>
-          <div id="answerArea"></div>
+          ${!rec.answered ? `<button type="button" id="submitTextAnswerBtn" class="submit-btn">Submit Answer</button>` : ""}
+          <div id="answerArea">${feedbackHtml}</div>
+          ${navButtonsHtml}
         `;
 
-        document.getElementById("submitTextAnswerBtn").onclick = () => {
-          const val = document.getElementById("textAnswerInput").value.trim();
-          if (!val) return;
-          document.getElementById("textAnswerInput").disabled = true;
-          document.getElementById("submitTextAnswerBtn").disabled = true;
-          const isRight = val.toLowerCase() === String(q.answer || "").trim().toLowerCase();
-          handleAnswered(isRight, q.answer, q.explanation);
-        };
+        const submitBtn = document.getElementById("submitTextAnswerBtn");
+        if (submitBtn) {
+          submitBtn.onclick = () => {
+            const val = document.getElementById("textAnswerInput").value.trim();
+            if (!val) return;
+            const isRight = val.toLowerCase() === String(q.answer || "").trim().toLowerCase();
+            recordAnswer(qIndex, isRight, val);
+          };
+        }
       } else {
         const opts =
           q.type === "tf" && (!q.options || q.options.length === 0)
@@ -867,35 +1350,68 @@
           <div class="q-prompt">${escapeHtml(q.prompt)}</div>
           <div class="options-stack" id="optionsStack">
             ${opts
-              .map(
-                (opt) =>
-                  `<button type="button" class="option-btn" data-opt="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`
-              )
+              .map((opt) => {
+                let cls = "option-btn";
+                if (rec.answered) {
+                  if (opt.trim().toLowerCase() === rec.correctAnswer.trim().toLowerCase()) {
+                    cls += " correct";
+                  } else if (opt === rec.chosen && !rec.isRight) {
+                    cls += " wrong";
+                  }
+                }
+                return `<button type="button" class="${cls}" data-opt="${escapeHtml(opt)}" ${rec.answered ? "disabled" : ""}>${escapeHtml(opt)}</button>`;
+              })
               .join("")}
           </div>
-          <div id="answerArea"></div>
+          <div id="answerArea">${feedbackHtml}</div>
+          ${navButtonsHtml}
         `;
 
-        stage.querySelectorAll(".option-btn").forEach((btn) => {
-          btn.onclick = () => {
-            const chosen = btn.dataset.opt;
-            const isRight = chosen.trim().toLowerCase() === String(q.answer || "").trim().toLowerCase();
-            stage.querySelectorAll(".option-btn").forEach((b) => {
-              b.disabled = true;
-              if (b.dataset.opt.trim().toLowerCase() === String(q.answer || "").trim().toLowerCase()) {
-                b.classList.add("correct");
-              } else if (b === btn && !isRight) {
-                b.classList.add("wrong");
-              }
-            });
-            handleAnswered(isRight, q.answer, q.explanation);
-          };
-        });
+        if (!rec.answered) {
+          stage.querySelectorAll(".option-btn").forEach((btn) => {
+            btn.onclick = () => {
+              const chosen = btn.dataset.opt;
+              const isRight = chosen.trim().toLowerCase() === String(q.answer || "").trim().toLowerCase();
+              recordAnswer(qIndex, isRight, chosen);
+            };
+          });
+        }
+      }
+
+      const prevBtn = document.getElementById("prevQBtn");
+      if (prevBtn) {
+        prevBtn.onclick = () => {
+          qIndex = Math.max(0, qIndex - 1);
+          renderQuestionStep();
+        };
+      }
+
+      const nextBtn = document.getElementById("nextQBtn");
+      if (nextBtn) {
+        nextBtn.onclick = () => {
+          if (qIndex + 1 < activeQuiz.questions.length) {
+            qIndex += 1;
+            renderQuestionStep();
+          } else {
+            finishQuizRun();
+          }
+        };
       }
     }
 
-    function handleAnswered(isRight, correctAnswer, explanationText) {
-      if (isRight) {
+    function recordAnswer(idx, isRight, chosenVal) {
+      const q = activeQuiz.questions[idx];
+      const rec = answeredRecord[idx];
+      if (!rec || rec.answered) return;
+
+      rec.answered = true;
+      rec.isRight = Boolean(isRight);
+      rec.chosen = String(chosenVal ?? "");
+      rec.correctAnswer = String(q.answer || "");
+      rec.explanation =
+        String(q.explanation || "").trim() || `The correct answer is ${q.answer}.`;
+
+      if (rec.isRight) {
         currentScore += 100;
         correctCount += 1;
         playKwizSound("correct");
@@ -903,33 +1419,7 @@
         playKwizSound("wrong");
       }
 
-      document.getElementById("playerScoreText").textContent = `${currentScore} pts`;
-
-      const exp =
-        String(explanationText || "").trim() ||
-        `The correct answer is ${correctAnswer}.`;
-
-      const area = document.getElementById("answerArea");
-      area.innerHTML = `
-        <div style="margin-top:14px; font-size:0.9rem; font-weight:800; color:${isRight ? "var(--success)" : "var(--danger)"};">
-          ${isRight ? "Correct! +100 pts" : `Incorrect — Answer: ${escapeHtml(correctAnswer)}`}
-        </div>
-        <div class="explanation-box">
-          <strong style="color:var(--text-primary);">Explanation:</strong> ${escapeHtml(exp)}
-        </div>
-        <button type="button" id="nextQBtn" class="submit-btn" style="margin-top:14px;">
-          ${qIndex + 1 < activeQuiz.questions.length ? "Next Question →" : "Finish & Save Score"}
-        </button>
-      `;
-
-      document.getElementById("nextQBtn").onclick = () => {
-        if (qIndex + 1 < activeQuiz.questions.length) {
-          qIndex += 1;
-          renderQuestionStep();
-        } else {
-          finishQuizRun();
-        }
-      };
+      renderQuestionStep();
     }
 
     async function finishQuizRun() {
@@ -937,6 +1427,7 @@
       document.getElementById("playerProgressTrack").style.display = "none";
       const stage = document.getElementById("playerStage");
       const totalQs = activeQuiz.questions.length;
+      const elapsedSec = Math.max(1, Math.round((Date.now() - quizStartTimeMs) / 1000));
 
       stage.innerHTML = `
         <div style="text-align:center; padding:10px 0;">
@@ -944,11 +1435,14 @@
           <h2 style="font-size:1.25rem; font-weight:800; margin-bottom:4px;">Quiz Complete!</h2>
           <p style="color:var(--text-secondary); margin-bottom:14px;">${escapeHtml(activeQuiz.title)}</p>
           <div style="font-size:1.75rem; font-weight:800; color:var(--accent-warm); margin-bottom:4px;">${currentScore} pts</div>
-          <div style="font-size:0.88rem; color:var(--success); font-weight:700; margin-bottom:16px;">
+          <div style="font-size:0.88rem; color:var(--success); font-weight:700; margin-bottom:4px;">
             ${correctCount} of ${totalQs} correct
           </div>
+          <div style="font-size:0.8rem; color:var(--accent-cyan); font-weight:700; margin-bottom:16px;">
+            Time: ${escapeHtml(formatDuration(elapsedSec))}
+          </div>
           <p id="syncSaveStatus" style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:16px;">
-            Syncing result to your profile...
+            Syncing result to your profile &amp; leaderboard...
           </p>
           <button type="button" id="doneQuizBtn" class="submit-btn">Back to Home</button>
         </div>
@@ -988,6 +1482,9 @@
             quizTitle: activeQuiz.title,
             category: activeQuiz.category || "General Knowledge & Miscellaneous",
             score: currentScore,
+            correctCount,
+            totalQuestions: totalQs,
+            durationSec: elapsedSec,
             usedReplayKey: activeQuizUsedKey,
             scoreLabel: `${correctCount}/${totalQs} (${currentScore} pts)`,
             playedAt: new Date().toISOString()
@@ -1004,8 +1501,11 @@
 
         renderSlideshow(allQuizzes);
         renderTrendingAndHottest();
+        if (activeEventObj && activeEventObj.isActive) {
+          renderEventHero(activeEventObj);
+        }
         const statusEl = document.getElementById("syncSaveStatus");
-        if (statusEl) statusEl.textContent = "Saved! Replay locked unless using a Replay Key.";
+        if (statusEl) statusEl.textContent = "Saved! Leaderboard & profile updated.";
       } catch (err) {
         const statusEl = document.getElementById("syncSaveStatus");
         if (statusEl) statusEl.textContent = "Sync error: " + err.message;
@@ -1043,34 +1543,6 @@
 
         if (activeEv && activeEv.isActive) {
           renderBottomNav("home", currentUserRecord, activeEv.iconUrl || "");
-          const banner = document.getElementById("eventBanner");
-          banner.classList.add("active");
-          document.getElementById("eventTitle").textContent = activeEv.title || "Kwiz Live Event";
-
-          const seriesIds =
-            Array.isArray(activeEv.seriesQuizIds) && activeEv.seriesQuizIds.length > 0
-              ? activeEv.seriesQuizIds
-              : activeEv.contestQuizId
-              ? [activeEv.contestQuizId]
-              : [];
-
-          if (seriesIds.length > 0) {
-            const nextQuizId =
-              seriesIds.find((id) => !hasCompletedQuiz(currentUserRecord, id)) || seriesIds[0];
-            const currentRound = Math.max(1, seriesIds.indexOf(nextQuizId) + 1);
-            const prizeText = activeEv.prize ? `Prize: ${activeEv.prize} • ` : "";
-            document.getElementById("eventPrize").textContent =
-              `${prizeText}Series Round ${currentRound} of ${seriesIds.length}`;
-
-            const playBtn = document.getElementById("eventPlayBtn");
-            playBtn.style.display = "inline-block";
-            playBtn.textContent = `Round ${currentRound}`;
-            playBtn.onclick = () => openQuizLobby(nextQuizId);
-          } else {
-            document.getElementById("eventPrize").textContent = activeEv.prize
-              ? `Prize: ${activeEv.prize}`
-              : "Live event in progress!";
-          }
         }
 
         const freshMe = allUsers.find((u) => u.id === currentUserRecord.id);
@@ -1083,6 +1555,7 @@
           renderHistory(null);
         }
 
+        renderEventHero(activeEv);
         renderSlideshow(allQuizzes);
         renderTrendingAndHottest();
         refreshLucideIcons();
